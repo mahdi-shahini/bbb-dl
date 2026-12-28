@@ -295,6 +295,8 @@ def main():
     parser.add_argument("--panel-up-to", type=int, default=None, help="Only render chat/poll panels up to session #N (1-based)")
     parser.add_argument("--panel-encoder", choices=["auto", "vaapi", "libx264"], default="auto", help="Encoder for chat panel (default: auto)")
     parser.add_argument("--panel-lang", choices=["auto", "fa", "en"], default="auto", help="Chat panel language/direction (default: auto)")
+    parser.add_argument("--panel-font", type=str, default=None, help="Preferred font family for chat panel")
+    parser.add_argument("--panel-font-file", type=Path, default=None, help="Path to a .ttf/.otf/.woff2 font file for chat panel")
     parser.add_argument("--max-parallel-chromes", type=int, default=3, help="Max parallel Chromium instances (default: 3)")
     parser.add_argument("--ffmpeg-threads", type=int, default=3, help="FFmpeg thread limit (default: 3)")
     parser.add_argument("--skip-cursor", action="store_true", help="Skip cursor tracking for faster rendering")
@@ -442,6 +444,10 @@ def main():
                     "--threads",
                     str(args.ffmpeg_threads),
                 ]
+                if args.panel_font:
+                    cmd.extend(["--font", args.panel_font])
+                if args.panel_font_file:
+                    cmd.extend(["--font-file", str(args.panel_font_file)])
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
                 for line in proc.stdout:
                     clean = line.rstrip("\r\n")
