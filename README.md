@@ -120,14 +120,28 @@ bbb-dl --help
 
 ### Usage & Examples
 
-- **Download a single session:**
+Everything is controlled through **one main command (`bbb-dl`)** or **`bbb-dl-batch`** — just add the flags you need:
+
+- **Download a single session (slides + professor's pen/notes + zoom + cursor + audio/webcam):**
   ```bash
   bbb-dl "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
-- **Keep raw/temporary files after finishing** (useful to resume on errors or inspect raw BBB data):
+- **Include the timed Class Chat & Polls/Quizzes side panel (`--chat-panel` / `-cp`):**
   ```bash
-  bbb-dl -kt -wd ./raw_files -od ./output "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  bbb-dl --chat-panel "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **All-in-one example (chat panel + Jalali date + Windows AAC audio + low CPU + keep raw files):**
+  ```bash
+  bbb-dl --chat-panel --jalali --audiocodec aac -mpc 3 -kt -wd ./raw_files -od ./output "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Custom font for the chat panel (`--chat-panel-font` or `--chat-panel-font-file`):**
+  ```bash
+  bbb-dl --chat-panel --chat-panel-font "Vazirmatn" "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  # Or pass a .ttf/.otf/.woff2 file directly without installing:
+  bbb-dl --chat-panel --chat-panel-font-file <PATH_TO_FONT.ttf> "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
 - **Only download raw server files without rendering (`--backup`):**
@@ -140,19 +154,14 @@ bbb-dl --help
   bbb-dl -sc -mpc 3 "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
-- **Windows Media Player compatibility** (convert audio from Vorbis/Opus to AAC):
-  ```bash
-  bbb-dl --audiocodec aac "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
-  ```
-
 - **Audio-only mode (`.mp3`):**
   ```bash
   bbb-dl --audio-only "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
-- **Batch download multiple sessions from a text file** (one URL per line):
+- **Batch download multiple sessions from a text file in one command (`bbb-dl-batch`):**
   ```bash
-  bbb-dl-batch links.txt -kt -wd ./raw_files -od ./output
+  bbb-dl-batch links.txt --chat-panel --jalali --audiocodec aac -mpc 3 -kt -wd ./raw_files -od ./output
   ```
   Completed URLs are logged to `successful.txt` and failed URLs to `failed.txt` inside the output directory.
 
@@ -163,48 +172,22 @@ bbb-dl --help
 
 ---
 
-### Extra Tools (`tools/`)
+### Fonts & Extra Tools (`tools/`)
 
-This repository also includes two standalone scripts in `tools/` for advanced workflows:
+- **Persian / Arabic & Custom Fonts:**
+  - By default, the chat panel uses `"Vazirmatn", "Noto Sans Arabic", "Noto Naskh Arabic", "Shabnam", "Tahoma", "Segoe UI", "Geeza Pro", "DejaVu Sans", system-ui, sans-serif`.
+  - On **Linux (Ubuntu / Debian)**, install `sudo apt install -y fonts-vazirmatn fonts-noto-core` (check installed Persian fonts with `fc-list :lang=fa family`). On **Windows / macOS**, built-in `Tahoma` / `Segoe UI` / `Geeza Pro` work automatically.
+  - You can override the font directly on `bbb-dl` / `bbb-dl-batch` using `--chat-panel-font "<FONT_NAME>"` or `--chat-panel-font-file <PATH_TO_FONT.ttf>`.
 
-1. **Timed Chat & Poll/Quiz Side Panel (`tools/add_chat_poll_panel.py`)**
-   Creates a copy of a downloaded `.mp4` with a side panel displaying class chats (`slides_new.xml`) and polls/quizzes (`polls.json`) synchronized to video timestamps (auto-detects Persian RTL / English LTR, and uses Intel `h264_vaapi` hardware acceleration on Linux if available, with automatic fallback to `libx264`).
-   ```bash
-   python tools/add_chat_poll_panel.py \
-     <PATH_TO_RENDERED_VIDEO.mp4> \
-     <PATH_TO_OUTPUT_WITH_CHAT.mp4> \
-     --working-dir <PATH_TO_RAW_FILES_DIR> \
-     --url "<BBB_RECORDING_URL>"
-   ```
-   *(If you don't have the URL, pass `--raw-dir <PATH_TO_SESSION_MD5_FOLDER>` instead of `--working-dir` and `--url`. By default it uses `Vazirmatn` / `Noto Sans Arabic` / `Tahoma` / `Segoe UI` / `Geeza Pro`; you can also override the font with `--font "<FONT_NAME>"` or `--font-file <PATH_TO_FONT.ttf>`.)*
-
-2. **Resumable Batch Downloader & Processor (`tools/batch_downloader.py`)**
-   Downloads sessions sequentially with automatic retries, resumes from `logs/completed_urls.json`, handles duplicate dates (`_2`, `_3`), optionally converts dates to Jalali/Shamsi (`--jalali`), converts audio to AAC (`--aac`), and can automatically attach the chat/poll side panel (`--with-chat-panel`).
-   ```bash
-   python tools/batch_downloader.py \
-     --links <PATH_TO_LINKS.txt> \
-     --working-dir <PATH_TO_RAW_FILES_DIR> \
-     --output-dir <PATH_TO_FINAL_VIDEOS_DIR> \
-     --course "<COURSE_NAME>" \
-     --instructor "<INSTRUCTOR_NAME>" \
-     --aac --with-chat-panel
-   ```
-   Add `--jalali` for Persian Shamsi dates, `--skip-cursor` for faster rendering, or `--dry-run` to preview output filenames before downloading.
-
-#### Font Configuration (Persian / Arabic & Custom Fonts)
-By default, the chat/poll panel uses this cross-platform fallback stack:
-`"Vazirmatn", "Noto Sans Arabic", "Noto Naskh Arabic", "Shabnam", "Tahoma", "Segoe UI", "Geeza Pro", "DejaVu Sans", system-ui, sans-serif`.
-- **On Linux (Ubuntu / Debian):** install `sudo apt install -y fonts-vazirmatn fonts-noto-core` so Persian/Arabic text renders cleanly in both whiteboard slides (`tldraw`) and the chat panel. To see available Persian fonts on Linux, run `fc-list :lang=fa family`.
-- **On Windows / macOS:** built-in `Tahoma` / `Segoe UI` / `Geeza Pro` work out of the box, or you can install `Vazirmatn` on your OS.
-- **Select an installed font by name (`--font`):**
-  ```bash
-  python tools/add_chat_poll_panel.py <INPUT.mp4> <OUTPUT.mp4> --working-dir ./raw_files --url "<URL>" --font "Vazirmatn"
-  ```
-- **Load a font file directly without installing (`--font-file`, supports `.ttf` / `.otf` / `.woff2`):**
-  ```bash
-  python tools/add_chat_poll_panel.py <INPUT.mp4> <OUTPUT.mp4> --working-dir ./raw_files --url "<URL>" --font-file <PATH_TO_FONT.ttf>
-  ```
-- **With `batch_downloader.py`:** pass `--panel-font "<FONT_NAME>"` or `--panel-font-file <PATH_TO_FONT.ttf>`.
+- **Optional scripts in `tools/`:**
+  1. `tools/add_chat_poll_panel.py` — Attach the chat & poll side panel offline to an *already-downloaded* `.mp4` (without re-running `bbb-dl`):
+     ```bash
+     python tools/add_chat_poll_panel.py <INPUT.mp4> <OUTPUT.mp4> --working-dir ./raw_files --url "<URL>"
+     ```
+  2. `tools/batch_downloader.py` — Optional wrapper for custom `--course` / `--instructor` filename prefixes, duplicate date numbering (`_2`, `_3`), and `--dry-run` previews:
+     ```bash
+     python tools/batch_downloader.py --links links.txt --working-dir ./raw_files --output-dir ./output --course "<COURSE_NAME>" --instructor "<INSTRUCTOR_NAME>" --jalali --aac --with-chat-panel
+     ```
 
 #### Temporary Files Location
 - Default working directory:
@@ -271,6 +254,18 @@ options:
                         Force output width (e.g., 1280).
   -fh FORCE_HEIGHT, --force-height FORCE_HEIGHT
                         Force output height (e.g., 720).
+  -cp, --chat-panel     Attach a timed side panel showing class chats and polls/quizzes to the final video.
+  --chat-panel-lang {auto,fa,en}
+                        Chat panel UI language/direction (default: auto).
+  --chat-panel-width CHAT_PANEL_WIDTH
+                        Width of the chat side panel in pixels (default: 340).
+  --chat-panel-font CHAT_PANEL_FONT
+                        Preferred system font family name for the chat panel (e.g., Vazirmatn).
+  --chat-panel-font-file CHAT_PANEL_FONT_FILE
+                        Path to a .ttf/.otf/.woff2 font file for the chat panel.
+  --chat-panel-encoder {auto,vaapi,libx264}
+                        Video encoder used when rendering the chat panel (default: auto).
+  --jalali              Use Jalali (Shamsi) date in the output filename instead of Gregorian.
 ```
 
 </details>
@@ -409,15 +404,28 @@ bbb-dl --help
 
 ### آموزش استفاده و مثال‌های کاربردی
 
-- **دانلود یک جلسه تکی:**
+همه‌چیز با **یک دستور اصلی (`bbb-dl`)** یا **`bbb-dl-batch`** انجام می‌شود؛ فقط کافی است گزینه‌های دلخواه‌تان را به همان دستور اضافه کنید:
+
+- **دانلود یک جلسه تکی (اسلایدها + قلم و نوت استاد + زوم + نشانگر + صدا/وب‌کم):**
   ```bash
   bbb-dl "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
-- **دانلود با حفظ فایل‌های خام (توصیه‌شده):**
-  با گزینه `-kt` فایل‌های خام و فریم‌ها پاک نمی‌شوند و در صورت قطع شدن، از ادامه همان‌ها استفاده می‌شود:
+- **اضافه کردن پنل کناری چت‌ها و نظرسنجی‌ها/کوییزها (`--chat-panel` یا `-cp`) در همان یک دستور:**
   ```bash
-  bbb-dl -kt -wd ./raw_files -od ./output "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  bbb-dl --chat-panel "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **دستور کامل پیشنهادی (پنل چت + تاریخ شمسی + صدای سازگار با ویندوز + فشار کم روی CPU + حفظ فایل‌های خام):**
+  ```bash
+  bbb-dl --chat-panel --jalali --audiocodec aac -mpc 3 -kt -wd ./raw_files -od ./output "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **تنظیم فونت دلخواه در همان دستور اصلی (`--chat-panel-font` یا `--chat-panel-font-file`):**
+  ```bash
+  bbb-dl --chat-panel --chat-panel-font "Vazirmatn" "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  # یا معرفی مستقیم فایل فونت (.ttf / .otf / .woff2) بدون نیاز به نصب:
+  bbb-dl --chat-panel --chat-panel-font-file <مسیر_فایل_فونت.ttf> "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
 - **فقط دانلود فایل‌های خام بدون ساخت ویدئو (`--backup`):**
@@ -425,16 +433,9 @@ bbb-dl --help
   bbb-dl --backup -wd ./raw_files "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
-- **رندر سریع‌تر و فشار کمتر روی لپ‌تاپ:**
-  با `-sc` نقطه قرمز نشانگر ماوس حذف می‌شود (تعداد فریم‌ها خیلی کمتر می‌شود) و `-mpc 3` تعداد کروم‌های هم‌زمان را به ۳ عدد محدود می‌کند تا لپ‌تاپ داغ نشود:
+- **رندر سریع‌تر (حذف نقطه قرمز نشانگر ماوس با `-sc` و محدود کردن کروم با `-mpc 3`):**
   ```bash
   bbb-dl -sc -mpc 3 "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
-  ```
-
-- **سازگاری کامل صدا با پلیرهای ویندوز:**
-  اگر ویدئو در ویندوز صدا نداشت، کدک صدا را به `aac` تبدیل کنید:
-  ```bash
-  bbb-dl --audiocodec aac "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
 - **فقط استخراج فایل صوتی (`MP3`):**
@@ -442,10 +443,10 @@ bbb-dl --help
   bbb-dl --audio-only "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
   ```
 
-- **دانلود دسته‌ای از روی فایل متنی لینک‌ها:**
+- **دانلود دسته‌ای تمام لینک‌ها از روی فایل متنی با یک دستور (`bbb-dl-batch`):**
   لینک‌ها را خط به خط در فایلی مثل `links.txt` بگذارید و اجرا کنید:
   ```bash
-  bbb-dl-batch links.txt -kt -wd ./raw_files -od ./output
+  bbb-dl-batch links.txt --chat-panel --jalali --audiocodec aac -mpc 3 -kt -wd ./raw_files -od ./output
   ```
   لینک‌های موفق در `successful.txt` و لینک‌های ناموفق در `failed.txt` (داخل پوشه خروجی) ذخیره می‌شوند.
 
@@ -456,48 +457,22 @@ bbb-dl --help
 
 ---
 
-### ابزارهای جانبی پیشرفته (`tools/`)
+### تنظیم فونت و ابزارهای جانبی (`tools/`)
 
-در پوشه `tools/` دو اسکریپت کاربردی هم برای امکانات بیشتر قرار داده شده است:
+- **تنظیم فونت فارسی / عربی و فونت دلخواه:**
+  - پنل چت به‌صورت پیش‌فرض از زنجیره فونت `Vazirmatn` ← `Noto Sans Arabic` ← `Noto Naskh Arabic` ← `Shabnam` ← `Tahoma` ← `Segoe UI` ← `Geeza Pro` ← `DejaVu Sans` استفاده می‌کند.
+  - در **لینوکس (اوبونتو/دبیان)** با دستور `sudo apt install -y fonts-vazirmatn fonts-noto-core` فونت‌ها برای هم اسلایدها و هم پنل چت نصب می‌شوند (لیست فونت‌های فارسی سیستم با `fc-list :lang=fa family` دیده می‌شود). در **ویندوز و مک** فونت‌های پیش‌فرض (`Tahoma`، `Segoe UI`، `Geeza Pro`) خودکار کار می‌کنند.
+  - با `--chat-panel-font "<نام_فونت>"` یا `--chat-panel-font-file <مسیر_فایل_فونت.ttf>` می‌توانید فونت را مستقیم در همان دستور `bbb-dl` تعیین کنید.
 
-۱. **اضافه کردن پنل کناری چت‌ها و نظرسنجی‌ها/کوییزها (`tools/add_chat_poll_panel.py`):**
-   از روی فایل‌های خام دانلودشده (با `-kt` یا `--backup`) یک کپی جدید از ویدئو می‌سازد که چت‌های کلاس (`slides_new.xml`) و نتایج نظرسنجی‌ها (`polls.json`) دقیقاً سر زمان خودشان در پنل کناری نمایش داده می‌شوند (جهت راست‌به‌چپ فارسی و چپ‌به‌راست انگلیسی به‌صورت خودکار تشخیص داده می‌شود و روی لینوکس در صورت وجود کارت گرافیک اینتل از `h264_vaapi` وگرنه از `libx264` استفاده می‌کند):
-   ```bash
-   python tools/add_chat_poll_panel.py \
-     <مسیر_فایل_ویدئو_اصلی.mp4> \
-     <مسیر_خروجی_با_پنل_چت.mp4> \
-     --working-dir <مسیر_پوشه_فایلهای_خام> \
-     --url "<لینک_جلسه_بیگ_بلوباتن>"
-   ```
-   *(اگر لینک جلسه را ندارید، به‌جای `--working-dir` و `--url` می‌توانید مستقیم `--raw-dir <مسیر_پوشه_خام_جلسه>` را بدهید. برای فونت به‌صورت پیش‌فرض از `Vazirmatn` / `Noto Sans Arabic` / `Tahoma` / `Segoe UI` استفاده می‌شود و با `--font "<نام_فونت>"` یا `--font-file <مسیر_فایل_فونت.ttf>` هم می‌توانید فونت دلخواه خودتان را بدهید.)*
-
-۲. **دانلودر دسته‌ای هوشمند با ادامه خودکار و تاریخ شمسی (`tools/batch_downloader.py`):**
-   لینک‌ها را یکی‌یکی با تلاش مجدد خودکار دانلود می‌کند، در صورت قطع شدن از ادامه همان جلسه قبلی ادامه می‌دهد (`logs/completed_urls.json`)، تاریخ‌های تکراری را با `_2` و `_3` شماره‌گذاری می‌کند، با `--jalali` تاریخ فایل‌ها را به **شمسی** تبدیل می‌کند، با `--aac` صدا را برای ویندوز به AAC تبدیل می‌کند و با `--with-chat-panel` پنل چت و نظرسنجی را هم می‌سازد:
-   ```bash
-   python tools/batch_downloader.py \
-     --links <مسیر_فایل_لینکها.txt> \
-     --working-dir <مسیر_پوشه_فایلهای_خام> \
-     --output-dir <مسیر_پوشه_ویدئوهای_نهایی> \
-     --course "<نام_درس>" \
-     --instructor "<نام_استاد>" \
-     --jalali --aac --with-chat-panel
-   ```
-   برای پیش‌نمایش نام فایل‌ها قبل از شروع دانلود می‌توانید `--dry-run` را اضافه کنید.
-
-#### تنظیم فونت (برای متون فارسی، عربی یا فونت دلخواه)
-پنل چت و نظرسنجی به‌صورت پیش‌فرض از این ترتیب فونت‌ها استفاده می‌کند:
-`Vazirmatn` ← `Noto Sans Arabic` ← `Noto Naskh Arabic` ← `Shabnam` ← `Tahoma` ← `Segoe UI` ← `Geeza Pro` ← `DejaVu Sans`
-- **در لینوکس (اوبونتو/دبیان):** با نصب `sudo apt install -y fonts-vazirmatn fonts-noto-core` هم نوشته‌های فارسی روی اسلایدها (`tldraw`) و هم پنل چت با کیفیت بالا نمایش داده می‌شوند. برای دیدن لیست فونت‌های فارسی نصب‌شده در لینوکس می‌توانید دستور `fc-list :lang=fa family` را بزنید.
-- **در ویندوز و مک:** فونت‌های پیش‌فرض سیستم (`Tahoma`، `Segoe UI`، `Geeza Pro`) بدون نیاز به نصب کار می‌کنند، اما می‌توانید فونت `Vazirmatn` را هم روی سیستم نصب کنید.
-- **انتخاب فونت نصب‌شده با نام (`--font`):**
-  ```bash
-  python tools/add_chat_poll_panel.py <مسیر_ویدئو.mp4> <مسیر_خروجی.mp4> --working-dir ./raw_files --url "<لینک_جلسه>" --font "Vazirmatn"
-  ```
-- **استفاده مستقیم از فایل فونت بدون نیاز به نصب (`--font-file` با فرمت `.ttf` / `.otf` / `.woff2`):**
-  ```bash
-  python tools/add_chat_poll_panel.py <مسیر_ویدئو.mp4> <مسیر_خروجی.mp4> --working-dir ./raw_files --url "<لینک_جلسه>" --font-file <مسیر_فایل_فونت.ttf>
-  ```
-- **در دانلود دسته‌ای (`batch_downloader.py`):** از `--panel-font "<نام_فونت>"` یا `--panel-font-file <مسیر_فایل_فونت.ttf>` استفاده کنید.
+- **اسکریپت‌های اختیاری در پوشه `tools/`:**
+  1. `tools/add_chat_poll_panel.py` — برای مواقعی که ویدئو را قبلاً با `-kt` دانلود کرده‌اید و می‌خواهید بدون اجرای مجدد `bbb-dl`، پنل چت را به همان `.mp4` اضافه کنید:
+     ```bash
+     python tools/add_chat_poll_panel.py <مسیر_ویدئو.mp4> <مسیر_خروجی.mp4> --working-dir ./raw_files --url "<لینک_جلسه>"
+     ```
+  2. `tools/batch_downloader.py` — اسکریپت کمکی پیشرفته برای نام‌گذاری سفارشی با `--course` و `--instructor`، شماره‌گذاری تاریخ‌های هم‌روز (`_2`, `_3`) و پیش‌نمایش با `--dry-run`:
+     ```bash
+     python tools/batch_downloader.py --links links.txt --working-dir ./raw_files --output-dir ./output --course "<نام_درس>" --instructor "<نام_استاد>" --jalali --aac --with-chat-panel
+     ```
 
 ---
 
@@ -518,6 +493,11 @@ bbb-dl --help
 | `-mpc` | حداکثر تعداد مرورگر کروم هم‌زمان برای ساخت فریم‌ها (پیش‌فرض `10`؛ برای کاهش فشار روی CPU عدد `3` یا `4` پیشنهاد می‌شود) |
 | `--encoder` | انتخاب کدک ویدئو در FFmpeg (پیش‌فرض `libx264`؛ برای شتاب‌دهی سخت‌افزاری مثل `h264_nvenc`، `h264_qsv`، `h264_amf`) |
 | `--audiocodec` | انتخاب کدک صدا (پیش‌فرض `copy`؛ برای ویندوز `aac` پیشنهاد می‌شود) |
+| `-cp`, `--chat-panel` | اضافه کردن پنل کناری چت‌ها و نظرسنجی‌ها/کوییزها سر زمان خودشان به ویدئوی نهایی |
+| `--chat-panel-lang` | زبان و جهت پنل چت (`auto`، `fa`، `en` — پیش‌فرض `auto`) |
+| `--chat-panel-font` / `--chat-panel-font-file` | انتخاب فونت نصب‌شده با نام یا معرفی مستقیم فایل فونت (`.ttf`/`.otf`/`.woff2`) |
+| `--chat-panel-width` / `--chat-panel-encoder` | عرض پنل چت (پیش‌فرض `340`) و انکدر پنل (`auto`، `vaapi`، `libx264`) |
+| `--jalali` | ثبت تاریخ شمسی در نام فایل خروجی به‌جای تاریخ میلادی |
 | `--preset` / `--crf` | تنظیم سرعت و کیفیت خروجی FFmpeg (پیش‌فرض `fast` و `23`؛ عدد CRF کمتر = کیفیت بالاتر) |
 | `-scv` / `-ais` / `-uac` | دور زدن خطاهای گواهی SSL یا سرورهای قدیمی در هنگام دانلود |
 | `-v`, `--verbose` | نمایش جزئیات کامل و خطاهای دیباگ |
