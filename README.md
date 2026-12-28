@@ -44,8 +44,9 @@ You need **Python >= 3.7**, **FFmpeg**, **Git** (optional), and **Playwright Chr
 - **Ubuntu / Debian:**
   ```bash
   sudo apt update
-  sudo apt install -y python3 python3-pip python3-venv ffmpeg git
+  sudo apt install -y python3 python3-pip python3-venv ffmpeg git fonts-vazirmatn fonts-noto-core
   ```
+  *(Installing `fonts-vazirmatn` and `fonts-noto-core` ensures crisp Persian/Arabic text in `tldraw` annotations and the chat panel.)*
 - **Fedora:**
   ```bash
   sudo dnf install -y python3 python3-pip ffmpeg git
@@ -175,7 +176,7 @@ This repository also includes two standalone scripts in `tools/` for advanced wo
      --working-dir <PATH_TO_RAW_FILES_DIR> \
      --url "<BBB_RECORDING_URL>"
    ```
-   *(If you don't have the URL, pass `--raw-dir <PATH_TO_SESSION_MD5_FOLDER>` instead of `--working-dir` and `--url`.)*
+   *(If you don't have the URL, pass `--raw-dir <PATH_TO_SESSION_MD5_FOLDER>` instead of `--working-dir` and `--url`. By default it uses `Vazirmatn` / `Noto Sans Arabic` / `Tahoma` / `Segoe UI` / `Geeza Pro`; you can also override the font with `--font "<FONT_NAME>"` or `--font-file <PATH_TO_FONT.ttf>`.)*
 
 2. **Resumable Batch Downloader & Processor (`tools/batch_downloader.py`)**
    Downloads sessions sequentially with automatic retries, resumes from `logs/completed_urls.json`, handles duplicate dates (`_2`, `_3`), optionally converts dates to Jalali/Shamsi (`--jalali`), converts audio to AAC (`--aac`), and can automatically attach the chat/poll side panel (`--with-chat-panel`).
@@ -317,8 +318,9 @@ options:
 - **اوبونتو / دبیان:**
   ```bash
   sudo apt update
-  sudo apt install -y python3 python3-pip python3-venv ffmpeg git
+  sudo apt install -y python3 python3-pip python3-venv ffmpeg git fonts-vazirmatn fonts-noto-core
   ```
+  *(پکیج‌های `fonts-vazirmatn` و `fonts-noto-core` باعث می‌شوند متن‌های فارسی هم روی تخته‌سفید اسلایدها و هم در پنل چت کاملاً خوانا و زیبا رندر شوند.)*
 - **فدورا:**
   ```bash
   sudo dnf install -y python3 python3-pip ffmpeg git
@@ -452,7 +454,7 @@ bbb-dl --help
      --working-dir <مسیر_پوشه_فایلهای_خام> \
      --url "<لینک_جلسه_بیگ_بلوباتن>"
    ```
-   *(اگر لینک جلسه را ندارید، به‌جای `--working-dir` و `--url` می‌توانید مستقیم `--raw-dir <مسیر_پوشه_خام_جلسه>` را بدهید.)*
+   *(اگر لینک جلسه را ندارید، به‌جای `--working-dir` و `--url` می‌توانید مستقیم `--raw-dir <مسیر_پوشه_خام_جلسه>` را بدهید. برای فونت به‌صورت پیش‌فرض از `Vazirmatn` / `Noto Sans Arabic` / `Tahoma` / `Segoe UI` استفاده می‌شود و با `--font "<نام_فونت>"` یا `--font-file <مسیر_فایل_فونت.ttf>` هم می‌توانید فونت دلخواه خودتان را بدهید.)*
 
 ۲. **دانلودر دسته‌ای هوشمند با ادامه خودکار و تاریخ شمسی (`tools/batch_downloader.py`):**
    لینک‌ها را یکی‌یکی با تلاش مجدد خودکار دانلود می‌کند، در صورت قطع شدن از ادامه همان جلسه قبلی ادامه می‌دهد (`logs/completed_urls.json`)، تاریخ‌های تکراری را با `_2` و `_3` شماره‌گذاری می‌کند، با `--jalali` تاریخ فایل‌ها را به **شمسی** تبدیل می‌کند، با `--aac` صدا را برای ویندوز به AAC تبدیل می‌کند و با `--with-chat-panel` پنل چت و نظرسنجی را هم می‌سازد:
