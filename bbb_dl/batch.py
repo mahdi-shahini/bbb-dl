@@ -40,6 +40,13 @@ class BatchProcessor:
         force_height: int,
         preset: str,
         crf: int,
+        chat_panel: bool = False,
+        chat_panel_lang: str = 'auto',
+        chat_panel_width: int = 340,
+        chat_panel_font: str = None,
+        chat_panel_font_file: str = None,
+        chat_panel_encoder: str = 'auto',
+        jalali: bool = False,
     ):
         self.bbb_dl_path = bbb_dl_path
         option_list = []
@@ -66,6 +73,14 @@ class BatchProcessor:
         self.add_value_option(option_list, '--force-height', force_height)
         self.add_value_option(option_list, '--preset', preset)
         self.add_value_option(option_list, '--crf', crf)
+        self.add_bool_option(option_list, '--chat-panel', chat_panel)
+        if chat_panel:
+            self.add_value_option(option_list, '--chat-panel-lang', chat_panel_lang)
+            self.add_value_option(option_list, '--chat-panel-width', chat_panel_width)
+            self.add_value_option(option_list, '--chat-panel-font', chat_panel_font)
+            self.add_value_option(option_list, '--chat-panel-font-file', chat_panel_font_file)
+            self.add_value_option(option_list, '--chat-panel-encoder', chat_panel_encoder)
+        self.add_bool_option(option_list, '--jalali', jalali)
         self.default_option_list = option_list
         self.dl_urls_file_path = dl_urls_file_path
 
@@ -369,6 +384,50 @@ def get_parser():
         help='Force height on final outputs',
     )
 
+    parser.add_argument(
+        '-cp',
+        '--chat-panel',
+        action='store_true',
+        help='Attach a timed side panel showing class chats and polls/quizzes to final videos',
+    )
+    parser.add_argument(
+        '--chat-panel-lang',
+        type=str,
+        choices=['auto', 'fa', 'en'],
+        default='auto',
+        help='Chat panel UI language/direction (default: auto)',
+    )
+    parser.add_argument(
+        '--chat-panel-width',
+        type=int,
+        default=340,
+        help='Width of the chat side panel in pixels (default: 340)',
+    )
+    parser.add_argument(
+        '--chat-panel-font',
+        type=str,
+        default=None,
+        help='Preferred system font family name for the chat panel',
+    )
+    parser.add_argument(
+        '--chat-panel-font-file',
+        type=str,
+        default=None,
+        help='Path to a .ttf/.otf/.woff2 font file for the chat panel',
+    )
+    parser.add_argument(
+        '--chat-panel-encoder',
+        type=str,
+        choices=['auto', 'vaapi', 'libx264'],
+        default='auto',
+        help='Video encoder used when rendering the chat panel (default: auto)',
+    )
+    parser.add_argument(
+        '--jalali',
+        action='store_true',
+        help='Use Jalali (Shamsi) date in output filenames instead of Gregorian',
+    )
+
     return parser
 
 
@@ -405,5 +464,12 @@ def main(args=None):
             args.force_height,
             args.preset,
             args.crf,
+            chat_panel=args.chat_panel,
+            chat_panel_lang=args.chat_panel_lang,
+            chat_panel_width=args.chat_panel_width,
+            chat_panel_font=args.chat_panel_font,
+            chat_panel_font_file=args.chat_panel_font_file,
+            chat_panel_encoder=args.chat_panel_encoder,
+            jalali=args.jalali,
         ).run()
     Log.info(f'BBB-DL finished and took: {formatSeconds(final_t.duration)}')
