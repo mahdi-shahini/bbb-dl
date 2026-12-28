@@ -155,6 +155,41 @@ bbb-dl --help
   ```
   Completed URLs are logged to `successful.txt` and failed URLs to `failed.txt` inside the output directory.
 
+> **What you need to replace in the commands above:**
+> - `https://your.bbb.org/playback/presentation/2.3/<meeting-id>` → Your actual BigBlueButton recording link (copy it from your browser address bar).
+> - `./raw_files` and `./output` → Any folder paths where you want raw files and finished `.mp4` videos saved.
+> - `links.txt` → Path to a plain text file containing your BBB links (one link per line).
+
+---
+
+### Extra Tools (`tools/`)
+
+This repository also includes two standalone scripts in `tools/` for advanced workflows:
+
+1. **Timed Chat & Poll/Quiz Side Panel (`tools/add_chat_poll_panel.py`)**
+   Creates a copy of a downloaded `.mp4` with a side panel displaying class chats (`slides_new.xml`) and polls/quizzes (`polls.json`) synchronized to video timestamps (auto-detects Persian RTL / English LTR, and uses Intel `h264_vaapi` hardware acceleration on Linux if available, with automatic fallback to `libx264`).
+   ```bash
+   python tools/add_chat_poll_panel.py \
+     <PATH_TO_RENDERED_VIDEO.mp4> \
+     <PATH_TO_OUTPUT_WITH_CHAT.mp4> \
+     --working-dir <PATH_TO_RAW_FILES_DIR> \
+     --url "<BBB_RECORDING_URL>"
+   ```
+   *(If you don't have the URL, pass `--raw-dir <PATH_TO_SESSION_MD5_FOLDER>` instead of `--working-dir` and `--url`.)*
+
+2. **Resumable Batch Downloader & Processor (`tools/batch_downloader.py`)**
+   Downloads sessions sequentially with automatic retries, resumes from `logs/completed_urls.json`, handles duplicate dates (`_2`, `_3`), optionally converts dates to Jalali/Shamsi (`--jalali`), converts audio to AAC (`--aac`), and can automatically attach the chat/poll side panel (`--with-chat-panel`).
+   ```bash
+   python tools/batch_downloader.py \
+     --links <PATH_TO_LINKS.txt> \
+     --working-dir <PATH_TO_RAW_FILES_DIR> \
+     --output-dir <PATH_TO_FINAL_VIDEOS_DIR> \
+     --course "<COURSE_NAME>" \
+     --instructor "<INSTRUCTOR_NAME>" \
+     --aac --with-chat-panel
+   ```
+   Add `--jalali` for Persian Shamsi dates, `--skip-cursor` for faster rendering, or `--dry-run` to preview output filenames before downloading.
+
 #### Temporary Files Location
 - Default working directory:
   - **Linux / macOS:** `~/.local/share/bbb-dl/`
@@ -396,6 +431,41 @@ bbb-dl --help
   bbb-dl-batch links.txt -kt -wd ./raw_files -od ./output
   ```
   لینک‌های موفق در `successful.txt` و لینک‌های ناموفق در `failed.txt` (داخل پوشه خروجی) ذخیره می‌شوند.
+
+> **راهنمای مواردی که خودتان باید جایگزین کنید:**
+> - `https://your.bbb.org/playback/presentation/2.3/<meeting-id>` ← لینک واقعی جلسه ضبط‌شده بیگ‌بلوباتن را از نوار آدرس مرورگر کپی کرده و اینجا بگذارید.
+> - `./raw_files` و `./output` ← مسیر پوشه‌های دلخواه برای ذخیره فایل‌های خام و ویدئوهای نهایی (می‌توانید مسیر کامل یا نسبی بدهید).
+> - `links.txt` ← مسیر فایل متنی شامل لینک جلسات (هر لینک در یک خط).
+
+---
+
+### ابزارهای جانبی پیشرفته (`tools/`)
+
+در پوشه `tools/` دو اسکریپت کاربردی هم برای امکانات بیشتر قرار داده شده است:
+
+۱. **اضافه کردن پنل کناری چت‌ها و نظرسنجی‌ها/کوییزها (`tools/add_chat_poll_panel.py`):**
+   از روی فایل‌های خام دانلودشده (با `-kt` یا `--backup`) یک کپی جدید از ویدئو می‌سازد که چت‌های کلاس (`slides_new.xml`) و نتایج نظرسنجی‌ها (`polls.json`) دقیقاً سر زمان خودشان در پنل کناری نمایش داده می‌شوند (جهت راست‌به‌چپ فارسی و چپ‌به‌راست انگلیسی به‌صورت خودکار تشخیص داده می‌شود و روی لینوکس در صورت وجود کارت گرافیک اینتل از `h264_vaapi` وگرنه از `libx264` استفاده می‌کند):
+   ```bash
+   python tools/add_chat_poll_panel.py \
+     <مسیر_فایل_ویدئو_اصلی.mp4> \
+     <مسیر_خروجی_با_پنل_چت.mp4> \
+     --working-dir <مسیر_پوشه_فایلهای_خام> \
+     --url "<لینک_جلسه_بیگ_بلوباتن>"
+   ```
+   *(اگر لینک جلسه را ندارید، به‌جای `--working-dir` و `--url` می‌توانید مستقیم `--raw-dir <مسیر_پوشه_خام_جلسه>` را بدهید.)*
+
+۲. **دانلودر دسته‌ای هوشمند با ادامه خودکار و تاریخ شمسی (`tools/batch_downloader.py`):**
+   لینک‌ها را یکی‌یکی با تلاش مجدد خودکار دانلود می‌کند، در صورت قطع شدن از ادامه همان جلسه قبلی ادامه می‌دهد (`logs/completed_urls.json`)، تاریخ‌های تکراری را با `_2` و `_3` شماره‌گذاری می‌کند، با `--jalali` تاریخ فایل‌ها را به **شمسی** تبدیل می‌کند، با `--aac` صدا را برای ویندوز به AAC تبدیل می‌کند و با `--with-chat-panel` پنل چت و نظرسنجی را هم می‌سازد:
+   ```bash
+   python tools/batch_downloader.py \
+     --links <مسیر_فایل_لینکها.txt> \
+     --working-dir <مسیر_پوشه_فایلهای_خام> \
+     --output-dir <مسیر_پوشه_ویدئوهای_نهایی> \
+     --course "<نام_درس>" \
+     --instructor "<نام_استاد>" \
+     --jalali --aac --with-chat-panel
+   ```
+   برای پیش‌نمایش نام فایل‌ها قبل از شروع دانلود می‌توانید `--dry-run` را اضافه کنید.
 
 ---
 
