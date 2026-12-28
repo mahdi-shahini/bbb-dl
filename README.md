@@ -191,6 +191,21 @@ This repository also includes two standalone scripts in `tools/` for advanced wo
    ```
    Add `--jalali` for Persian Shamsi dates, `--skip-cursor` for faster rendering, or `--dry-run` to preview output filenames before downloading.
 
+#### Font Configuration (Persian / Arabic & Custom Fonts)
+By default, the chat/poll panel uses this cross-platform fallback stack:
+`"Vazirmatn", "Noto Sans Arabic", "Noto Naskh Arabic", "Shabnam", "Tahoma", "Segoe UI", "Geeza Pro", "DejaVu Sans", system-ui, sans-serif`.
+- **On Linux (Ubuntu / Debian):** install `sudo apt install -y fonts-vazirmatn fonts-noto-core` so Persian/Arabic text renders cleanly in both whiteboard slides (`tldraw`) and the chat panel. To see available Persian fonts on Linux, run `fc-list :lang=fa family`.
+- **On Windows / macOS:** built-in `Tahoma` / `Segoe UI` / `Geeza Pro` work out of the box, or you can install `Vazirmatn` on your OS.
+- **Select an installed font by name (`--font`):**
+  ```bash
+  python tools/add_chat_poll_panel.py <INPUT.mp4> <OUTPUT.mp4> --working-dir ./raw_files --url "<URL>" --font "Vazirmatn"
+  ```
+- **Load a font file directly without installing (`--font-file`, supports `.ttf` / `.otf` / `.woff2`):**
+  ```bash
+  python tools/add_chat_poll_panel.py <INPUT.mp4> <OUTPUT.mp4> --working-dir ./raw_files --url "<URL>" --font-file <PATH_TO_FONT.ttf>
+  ```
+- **With `batch_downloader.py`:** pass `--panel-font "<FONT_NAME>"` or `--panel-font-file <PATH_TO_FONT.ttf>`.
+
 #### Temporary Files Location
 - Default working directory:
   - **Linux / macOS:** `~/.local/share/bbb-dl/`
@@ -468,6 +483,21 @@ bbb-dl --help
      --jalali --aac --with-chat-panel
    ```
    برای پیش‌نمایش نام فایل‌ها قبل از شروع دانلود می‌توانید `--dry-run` را اضافه کنید.
+
+#### تنظیم فونت (برای متون فارسی، عربی یا فونت دلخواه)
+پنل چت و نظرسنجی به‌صورت پیش‌فرض از این ترتیب فونت‌ها استفاده می‌کند:
+`Vazirmatn` ← `Noto Sans Arabic` ← `Noto Naskh Arabic` ← `Shabnam` ← `Tahoma` ← `Segoe UI` ← `Geeza Pro` ← `DejaVu Sans`
+- **در لینوکس (اوبونتو/دبیان):** با نصب `sudo apt install -y fonts-vazirmatn fonts-noto-core` هم نوشته‌های فارسی روی اسلایدها (`tldraw`) و هم پنل چت با کیفیت بالا نمایش داده می‌شوند. برای دیدن لیست فونت‌های فارسی نصب‌شده در لینوکس می‌توانید دستور `fc-list :lang=fa family` را بزنید.
+- **در ویندوز و مک:** فونت‌های پیش‌فرض سیستم (`Tahoma`، `Segoe UI`، `Geeza Pro`) بدون نیاز به نصب کار می‌کنند، اما می‌توانید فونت `Vazirmatn` را هم روی سیستم نصب کنید.
+- **انتخاب فونت نصب‌شده با نام (`--font`):**
+  ```bash
+  python tools/add_chat_poll_panel.py <مسیر_ویدئو.mp4> <مسیر_خروجی.mp4> --working-dir ./raw_files --url "<لینک_جلسه>" --font "Vazirmatn"
+  ```
+- **استفاده مستقیم از فایل فونت بدون نیاز به نصب (`--font-file` با فرمت `.ttf` / `.otf` / `.woff2`):**
+  ```bash
+  python tools/add_chat_poll_panel.py <مسیر_ویدئو.mp4> <مسیر_خروجی.mp4> --working-dir ./raw_files --url "<لینک_جلسه>" --font-file <مسیر_فایل_فونت.ttf>
+  ```
+- **در دانلود دسته‌ای (`batch_downloader.py`):** از `--panel-font "<نام_فونت>"` یا `--panel-font-file <مسیر_فایل_فونت.ttf>` استفاده کنید.
 
 ---
 
