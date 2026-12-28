@@ -159,12 +159,46 @@ def labels_for(lang: str) -> dict:
     }
 
 
-def build_panel_html(panel_w: int, panel_h: int, lbl: dict) -> str:
+def build_panel_html(
+    panel_w: int,
+    panel_h: int,
+    lbl: dict,
+    font_family: str | None = None,
+    font_file: Path | None = None,
+) -> str:
+    font_face_css = ""
+    stack_parts = [
+        '"Vazirmatn"',
+        '"Noto Sans Arabic"',
+        '"Noto Naskh Arabic"',
+        '"Shabnam"',
+        '"Tahoma"',
+        '"Segoe UI"',
+        '"Geeza Pro"',
+        '"DejaVu Sans"',
+        "system-ui",
+        "sans-serif",
+    ]
+    if font_file is not None:
+        resolved_font = font_file.resolve()
+        font_face_css = (
+            "@font-face {\n"
+            '  font-family: "CustomPanelFont";\n'
+            f'  src: url("{resolved_font.as_uri()}");\n'
+            "}\n"
+        )
+        stack_parts.insert(0, '"CustomPanelFont"')
+    if font_family:
+        escaped_name = font_family.replace('"', "")
+        stack_parts.insert(0, f'"{escaped_name}"')
+    font_stack = ", ".join(stack_parts)
+
     return f"""<!DOCTYPE html>
 <html lang="{lbl['html_lang']}" dir="{lbl['dir']}">
 <head>
 <meta charset="utf-8">
 <style>
+  {font_face_css}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     width: {panel_w}px;
@@ -172,7 +206,7 @@ def build_panel_html(panel_w: int, panel_h: int, lbl: dict) -> str:
     overflow: hidden;
     background: #0f172a;
     color: #e2e8f0;
-    font-family: "Vazirmatn", "Noto Sans Arabic", "DejaVu Sans", "Segoe UI", sans-serif;
+    font-family: {font_stack};
     display: flex;
     flex-direction: column;
     {lbl['border_side']}: 2px solid #334155;
@@ -331,10 +365,19 @@ async def take_screenshot_with_retry(page, path: Path):
             await asyncio.sleep(0.5)
 
 
-async def render_panel_frames(events, panel_dir: Path, panel_w: int, panel_h: int, duration: float, lbl: dict):
+async def render_panel_frames(
+    events,
+    panel_dir: Path,
+    panel_w: int,
+    panel_h: int,
+    duration: float,
+    lbl: dict,
+    font_family: str | None = None,
+    font_file: Path | None = None,
+):
     panel_dir.mkdir(parents=True, exist_ok=True)
     html_path = (panel_dir / "panel.html").resolve()
-    html_path.write_text(build_panel_html(panel_w, panel_h, lbl), encoding="utf-8")
+    html_path.write_text(build_panel_html(panel_w, panel_h, lbl, font_family, font_file), encoding="utf-8")
 
     grouped = []
     for ev in events:
@@ -535,6 +578,8 @@ def main():
     parser.add_argument("--url", type=str, default=None, help="BBB session URL (used with --working-dir to auto-locate raw directory)")
     parser.add_argument("--panel-width", type=int, default=PANEL_WIDTH, help="Width of the side panel in pixels (default: 340)")
     parser.add_argument("--lang", choices=["auto", "fa", "en"], default="auto", help="Panel UI language/direction (default: auto)")
+    parser.add_argument("--font", type=str, default=None, help="Preferred system font family name (e.g., Vazirmatn)")
+    parser.add_argument("--font-file", type=Path, default=None, help="Path to a .ttf/.otf/.woff2 font file for the panel")
     parser.add_argument("--threads", type=int, default=3, help="FFmpeg threads for libx264 (default: 3)")
     parser.add_argument("--encoder", choices=["auto", "vaapi", "libx264"], default="auto", help="Video encoder (default: auto)")
     parser.add_argument("--reuse-panel", action="store_true", help="Reuse existing chat_panel_frames if already rendered")
@@ -546,6 +591,10 @@ def main():
         print(f"Error: Raw directory not found: {raw_dir}", file=sys.stderr)
         sys.exit(1)
 
+    if args.font_file is not None and not args.font_file.is_file():
+        print(f"Error: Font file not found: {args.font_file}", file=sys.stderr)
+        sys.exit(1)
+
     width, height, duration, fps = get_video_info(args.input_mp4)
     panel_dir = raw_dir / "chat_panel_frames"
     concat_path = panel_dir / "panel.txt"
@@ -555,7 +604,9 @@ def main():
         lang = detect_lang(events, args.lang)
         lbl = labels_for(lang)
         print(f"Video: {width}x{height}, duration={duration:.1f}s, fps={fps}, events={len(events)}, lang={lang}")
-        timeline = asyncio.run(render_panel_frames(events, panel_dir, args.panel_width, height, duration, lbl))
+        timeline = asyncio.run(
+            render_panel_frames(events, panel_dir, args.panel_width, height, duration, lbl, args.font, args.font_file)
+        )
         print(f"Rendered {len(timeline)} panel state frames in {panel_dir}")
         write_concat_file(timeline, duration, concat_path)
     else:
