@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import hashlib
+import json
 import math
 import os
 import re
@@ -189,6 +190,7 @@ class BBBDL:
         self.presentation_base_url = self.video_website + '/presentation/' + self.video_id
         self.tmp_dir = self.get_tmp_dir(self.video_id)
         self.frames_dir = self.get_frames_dir()
+        self.tldraw_canvases = {}
 
     def get_cookie_jar(self) -> aiohttp.CookieJar:
         if self.cookies_text is not None:
@@ -221,6 +223,7 @@ class BBBDL:
             'notes.html',
             'polls.json',
             'external_videos.json',
+            'tldraw.json',
         ]
         cam_webm_idx = append_get_idx(dl_jobs, 'video/webcams.webm')
         cam_mp4_idx = append_get_idx(dl_jobs, 'video/webcams.mp4')
@@ -460,14 +463,15 @@ class BBBDL:
             'done_partitions': 0,
             'total_partitions': len(partitions),
         }
-        await asyncio.wait(
-            [
-                asyncio.create_task(
-                    self._real_multi_capture_frames(server_url, frames, only_zooms, partitions, status_dict)
-                ),
-                asyncio.create_task(self.display_capture_status(status_dict)),
-            ],
-        )
+        status_task = asyncio.create_task(self.display_capture_status(status_dict))
+        try:
+            await self._real_multi_capture_frames(server_url, frames, only_zooms, partitions, status_dict)
+        finally:
+            status_task.cancel()
+            try:
+                await status_task
+            except asyncio.CancelledError:
+                pass
 
     async def capture_frames(
         self,
@@ -505,18 +509,26 @@ class BBBDL:
                 )
                 return
 
-            browser = await p.chromium.launch()
+            browser = await p.chromium.launch(args=['--disable-dev-shm-usage'])
             page = await browser.new_page()
 
             await page.set_viewport_size({"width": int(self.slideshow_width), "height": int(self.slideshow_height)})
             await page.goto(server_url + '/shapes.svg')
             await page.wait_for_selector('#svgfile')
-            # add cursor
+            # Add cursor and tldraw slide containers + arrowhead marker
             await page.evaluate(
-                """() => { 
+                """(tldrawCanvases) => { 
                 let el = document.querySelector('#svgfile')
-                el.innerHTML = el.innerHTML + '<circle id="cursor" cx="9999" cy="9999" r="5" stroke="red" stroke-width="3" fill="red" style="visibility:hidden" />'
-            }"""
+                el.innerHTML = el.innerHTML + '<defs><marker id="tldraw-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="context-stroke"/></marker></defs><circle id="cursor" cx="9999" cy="9999" r="5" stroke="red" stroke-width="3" fill="red" style="visibility:hidden" />'
+                for (const [slideKey, invScale] of Object.entries(tldrawCanvases)) {
+                    let g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+                    g.id = 'tldraw_canvas_' + slideKey
+                    g.style.display = 'none'
+                    g.setAttribute('transform', 'scale(' + invScale + ')')
+                    el.appendChild(g)
+                }
+            }""",
+                self.tldraw_canvases,
             )
             current_view_box = None
             # Set initial view box for this partition
@@ -562,21 +574,29 @@ class BBBDL:
                             # Use this view box only if we want to zoom
                             await self.set_view_box(page, action)
                     elif action.action_type == ActionType.move_cursor:
-                        if current_view_box is None:
+                        if action.x == -1 and action.y == -1:
+                            await self.move_cursor(page, -1, -1)
+                        elif action.element_id == 'tldraw':
+                            await self.move_cursor(page, action.x, action.y)
+                        elif current_view_box is None:
                             Log.warning('No ViewBox, cursor position unclear!')
                             await self.move_cursor(page, -1, -1)
-                        if current_view_box is not None:
-                            if action.x == -1 and action.y == -1:
-                                await self.move_cursor(page, -1, -1)
-                            else:
-                                await self.move_cursor(
-                                    page,
-                                    current_view_box.x + (action.x * current_view_box.width),
-                                    current_view_box.y + (action.y * current_view_box.height),
-                                )
+                        else:
+                            await self.move_cursor(
+                                page,
+                                current_view_box.x + (action.x * current_view_box.width),
+                                current_view_box.y + (action.y * current_view_box.height),
+                            )
 
                 if not os.path.isfile(frame.capture_path):
-                    await page.screenshot(path=frame.capture_path)
+                    for attempt in range(3):
+                        try:
+                            await page.screenshot(path=frame.capture_path)
+                            break
+                        except Exception:
+                            if attempt == 2:
+                                raise
+                            await asyncio.sleep(0.5)
                 status_dict['done'] += 1
 
             await browser.close()
@@ -593,6 +613,8 @@ class BBBDL:
                 document.querySelector('#' + id).style.visibility = 'visible'
                 const canvas = document.querySelector('#canvas' + canvas_num)
                 if (canvas) canvas.setAttribute('display', 'block')
+                const tlCanvas = document.querySelector('#tldraw_canvas_' + canvas_num)
+                if (tlCanvas) tlCanvas.style.display = 'inline'
             }""",
             [action.element_id, action.value],
         )
@@ -603,28 +625,63 @@ class BBBDL:
                 document.querySelector('#' + id).style.visibility = 'hidden'
                 const canvas = document.querySelector('#canvas' + canvas_num)
                 if (canvas) canvas.setAttribute('display', 'none')
+                const tlCanvas = document.querySelector('#tldraw_canvas_' + canvas_num)
+                if (tlCanvas) tlCanvas.style.display = 'none'
             }""",
             [action.element_id, action.value],
         )
 
     async def show_drawing(self, page: Page, action: Action):
-        await page.evaluate(
-            """([id, shape_id]) => {
-                document.querySelectorAll('[shape=' + shape_id + ']').forEach( element => {
-                    element.style.visibility = 'hidden'
-                })
-                document.querySelector('#' + id).style.visibility = 'visible'
-            }""",
-            [action.element_id, action.value],
-        )
+        if action.element_id.startswith('tldraw_'):
+            slide_key, svg_content = action.value
+            await page.evaluate(
+                """([id, slideKey, svgContent]) => {
+                    let existing = document.getElementById(id)
+                    if (existing) {
+                        if (svgContent !== null) {
+                            existing.innerHTML = svgContent
+                        }
+                        existing.style.visibility = 'visible'
+                    } else {
+                        let parent = document.getElementById('tldraw_canvas_' + slideKey) || document.querySelector('#svgfile')
+                        if (parent) {
+                            let wrapper = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+                            wrapper.id = id
+                            wrapper.innerHTML = svgContent
+                            wrapper.style.visibility = 'visible'
+                            parent.appendChild(wrapper)
+                        }
+                    }
+                }""",
+                [action.element_id, slide_key, svg_content],
+            )
+        else:
+            await page.evaluate(
+                """([id, shape_id]) => {
+                    document.querySelectorAll('[shape=' + shape_id + ']').forEach( element => {
+                        element.style.visibility = 'hidden'
+                    })
+                    document.querySelector('#' + id).style.visibility = 'visible'
+                }""",
+                [action.element_id, action.value],
+            )
 
     async def hide_drawing(self, page: Page, action: Action):
-        await page.evaluate(
-            """(id) => {
-                document.querySelector('#' + id).style.display = 'none'
-            }""",
-            action.element_id,
-        )  # Maybe use visibility?
+        if action.element_id.startswith('tldraw_'):
+            await page.evaluate(
+                """(id) => {
+                    let el = document.getElementById(id)
+                    if (el) el.style.visibility = 'hidden'
+                }""",
+                action.element_id,
+            )
+        else:
+            await page.evaluate(
+                """(id) => {
+                    document.querySelector('#' + id).style.display = 'none'
+                }""",
+                action.element_id,
+            )  # Maybe use visibility?
 
     async def set_view_box(self, page: Page, action: Action):
         # First try to use whole slideshow width
@@ -721,23 +778,82 @@ class BBBDL:
 
         return Metadata(date, date_formatted, duration, title, bbb_version)
 
+    def _parse_bbb_version_tuple(self, version_str: str) -> Tuple[int, ...]:
+        if not version_str:
+            return (3, 0, 0)
+        parts = []
+        for token in str(version_str).split('.'):
+            m = self.NUMBER_RE.match(token.strip())
+            if not m:
+                break
+            parts.append(int(m.group()))
+        return tuple(parts) if parts else (3, 0, 0)
+
+    def _get_tldraw_target_size(self, bbb_version: str) -> Tuple[int, int]:
+        if bbb_version is None or self._parse_bbb_version_tuple(bbb_version) >= (2, 6, 1):
+            return 1440, 1080
+        return 2048, 1536
+
+    def _get_slide_timings(self, loaded_shapes: Element, target_w: int, target_h: int):
+        slides = loaded_shapes.findall(_s("./svg:image[@class='slide']"))
+        timings = []
+        for image in slides:
+            image_id = image.get('id')
+            slide_num = self.NUMBER_RE.search(image_id).group()
+            image_in = float(image.get('in'))
+            image_out = float(image.get('out'))
+            width = float(image.get('width'))
+            height = float(image.get('height'))
+            scale_ratio = min(target_w / width, target_h / height) if width > 0 and height > 0 else 1.0
+            timings.append((slide_num, image_in, image_out, width, height, scale_ratio))
+        return timings
+
+    @staticmethod
+    def _scale_ratio_at(slide_timings, timestamp: float) -> float:
+        for _, image_in, image_out, _, _, scale_ratio in slide_timings:
+            if image_in <= timestamp <= image_out:
+                return scale_ratio
+        return slide_timings[0][5] if slide_timings else 1.0
+
+    def _load_tldraw_data(self):
+        tldraw_path = PT.get_in_dir(self.tmp_dir, 'tldraw.json')
+        if not os.path.exists(tldraw_path):
+            return None
+        try:
+            with open(tldraw_path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except (json.JSONDecodeError, IOError) as err:
+            if self.verbose:
+                Log.warning(f'Failed to parse tldraw.json: {err}')
+            return None
+
     def parse_slides_data(self, loaded_shapes: Element, metadata: Metadata) -> Dict[float, Frame]:
         frames = {}
+        self.tldraw_canvases = {}
+
+        tldraw_data = self._load_tldraw_data()
+        bbb_version = tldraw_data.get('bbb_version') if isinstance(tldraw_data, dict) else None
+        target_w, target_h = self._get_tldraw_target_size(bbb_version)
+        slide_timings = self._get_slide_timings(loaded_shapes, target_w, target_h)
 
         partitions = self.parse_slide_partitions(loaded_shapes, metadata.duration)
         self.parse_images(loaded_shapes, frames, metadata.duration)
         if not self.skip_annotations_opt:
-            self.parse_drawings(loaded_shapes, frames, metadata.duration)
+            tldraw_parsed = self.parse_tldraw_annotations(tldraw_data, slide_timings, frames, metadata.duration)
+            if not tldraw_parsed:
+                self.parse_drawings(loaded_shapes, frames, metadata.duration)
 
         only_zooms = {}
         loaded_zooms = self.load_xml('panzooms.xml', False)
         if loaded_zooms is not None:
-            self.parse_zooms(loaded_zooms, frames, only_zooms, metadata.duration)
+            is_tldraw_zoom = loaded_zooms.get('tldraw') == 'true'
+            self.parse_zooms(loaded_zooms, frames, only_zooms, metadata.duration, is_tldraw_zoom, slide_timings)
 
         if not self.skip_cursor_opt:
             loaded_cursors = self.load_xml('cursor.xml', False)
             if loaded_cursors is not None:
-                self.parse_cursors(loaded_cursors, frames, metadata.duration)
+                is_tldraw_cursor = loaded_cursors.get('tldraw') == 'true'
+                self.parse_cursors(loaded_cursors, frames, metadata.duration, is_tldraw_cursor, slide_timings)
 
         frames = dict(sorted(frames.items(), key=lambda item: item[0]))
         only_zooms = dict(sorted(only_zooms.items(), key=lambda item: item[0], reverse=True))
@@ -810,12 +926,278 @@ class BBBDL:
                         )
                     )
 
+    def parse_tldraw_annotations(
+        self, tldraw_data: Dict, slide_timings, frames: Dict[float, Frame], recording_duration: float
+    ) -> bool:
+        if not isinstance(tldraw_data, dict) or len(tldraw_data) <= 1:
+            return False
+
+        slide_map = {
+            slide_num: (image_in, image_out, scale_ratio)
+            for slide_num, image_in, image_out, _, _, scale_ratio in slide_timings
+        }
+
+        has_annotations = False
+        for key, slide_data in tldraw_data.items():
+            if key == 'bbb_version' or not isinstance(slide_data, dict):
+                continue
+
+            shapes = slide_data.get('shapes', [])
+            if not shapes:
+                continue
+
+            slide_info = slide_map.get(str(key))
+            if slide_info is None:
+                continue
+            image_in, image_out, scale_ratio = slide_info
+            if image_in >= recording_duration:
+                continue
+
+            self.tldraw_canvases[str(key)] = 1.0 / scale_ratio
+            has_annotations = True
+
+            shape_versions = {}
+            for shape in shapes:
+                shape_timestamp = float(shape.get('timestamp', 0))
+                shape_undo = float(shape.get('undo', -1))
+                shape_data = shape.get('shape_data', {})
+                shape_id = str(shape_data.get('id', shape.get('id', '')))
+                shape_versions.setdefault(shape_id, []).append((shape_timestamp, shape_data, shape_undo))
+
+            slide_end = min(recording_duration, image_out)
+            for shape_id, versions in shape_versions.items():
+                versions.sort(key=lambda item: item[0])
+                first_timestamp = versions[0][0]
+                _, last_shape_data, last_undo = versions[-1]
+
+                if last_undo != -1 and last_undo <= image_in:
+                    continue
+
+                svg_element = self._tldraw_shape_to_svg(last_shape_data)
+                if svg_element is None:
+                    continue
+
+                appear_ts = max(first_timestamp, image_in)
+                if appear_ts >= slide_end:
+                    continue
+
+                safe_id = re.sub(r'[^A-Za-z0-9_-]', '_', shape_id)
+                element_id = f'tldraw_{key}_{safe_id}'
+                self.get_frame_by_timestamp(frames, appear_ts).actions.append(
+                    Action(
+                        action_type=ActionType.show_drawing,
+                        element_id=element_id,
+                        value=(str(key), svg_element),
+                    )
+                )
+
+                if last_undo != -1 and last_undo < slide_end:
+                    self.get_frame_by_timestamp(frames, max(last_undo, appear_ts)).actions.append(
+                        Action(
+                            action_type=ActionType.hide_drawing,
+                            element_id=element_id,
+                        )
+                    )
+
+        return has_annotations
+
+    @staticmethod
+    def _escape_svg_text(text: str) -> str:
+        return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+    @staticmethod
+    def _extract_tldraw_text(props: dict) -> str:
+        text = props.get('text', '')
+        if text:
+            return text
+        rich = props.get('richText')
+        if isinstance(rich, dict):
+            lines = []
+            for block in rich.get('content', []):
+                if isinstance(block, dict):
+                    parts = [
+                        node.get('text', '')
+                        for node in block.get('content', [])
+                        if isinstance(node, dict) and node.get('type') == 'text'
+                    ]
+                    lines.append(''.join(parts))
+            return '\n'.join(lines)
+        return ''
+
+    def _tldraw_shape_to_svg(self, shape_data: dict) -> str:
+        if not shape_data:
+            return None
+
+        shape_type = shape_data.get('type')
+        props = shape_data.get('props', {})
+        x = float(shape_data.get('x', 0))
+        y = float(shape_data.get('y', 0))
+        opacity = float(shape_data.get('opacity', 1))
+        rotation = float(shape_data.get('rotation', 0))
+        color = props.get('color', 'black')
+        size = props.get('size', 'm')
+
+        color_map = {
+            'black': '#1d1d1d',
+            'grey': '#9398a0',
+            'light-violet': '#c7b5e1',
+            'violet': '#ae7fd1',
+            'blue': '#4465e9',
+            'light-blue': '#7bc2e0',
+            'yellow': '#e6c72b',
+            'orange': '#f0933c',
+            'green': '#36b24d',
+            'light-green': '#9cdc6f',
+            'light-red': '#f3a39e',
+            'red': '#e03131',
+            'white': '#ffffff',
+        }
+        svg_color = color_map.get(color, color)
+        stroke_widths = {'s': 2.0, 'm': 3.5, 'l': 5.0, 'xl': 10.0}
+        stroke_w = stroke_widths.get(size, 3.5)
+
+        inner_svg = None
+        if shape_type in ('draw', 'highlight'):
+            segments = props.get('segments', [])
+            path_data = []
+            for segment in segments:
+                points = segment.get('points', [])
+                if not points:
+                    continue
+                if len(points) == 1:
+                    px = x + float(points[0].get('x', 0))
+                    py = y + float(points[0].get('y', 0))
+                    path_data.append(f'M {px} {py} L {px} {py}')
+                    continue
+                for i, point in enumerate(points):
+                    px = x + float(point.get('x', 0))
+                    py = y + float(point.get('y', 0))
+                    path_data.append(f'{"M" if i == 0 else "L"} {px} {py}')
+            if not path_data:
+                return None
+            if shape_type == 'highlight':
+                hl_widths = {'s': 14.0, 'm': 24.0, 'l': 36.0, 'xl': 48.0}
+                hl_w = hl_widths.get(size, 24.0)
+                opacity = min(opacity, 0.4)
+                inner_svg = (
+                    f'<path d="{" ".join(path_data)}" stroke="{svg_color}" stroke-width="{hl_w}" '
+                    f'fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+                )
+            else:
+                fill_color = svg_color if props.get('isClosed') and props.get('fill', 'none') != 'none' else 'none'
+                close_cmd = ' Z' if props.get('isClosed') else ''
+                inner_svg = (
+                    f'<path d="{" ".join(path_data)}{close_cmd}" stroke="{svg_color}" stroke-width="{stroke_w}" '
+                    f'fill="{fill_color}" stroke-linecap="round" stroke-linejoin="round"/>'
+                )
+
+        elif shape_type == 'text':
+            text = self._extract_tldraw_text(props)
+            if not text:
+                return None
+            font_sizes = {'s': 18, 'm': 24, 'l': 36, 'xl': 44}
+            font_size = font_sizes.get(size, 24)
+            tspans = ''.join(
+                f'<tspan x="{x}" dy="{0 if idx == 0 else font_size * 1.35}">{self._escape_svg_text(line)}</tspan>'
+                for idx, line in enumerate(text.splitlines())
+            )
+            inner_svg = (
+                f'<text x="{x}" y="{y}" fill="{svg_color}" font-size="{font_size}" '
+                f'font-family="sans-serif" dominant-baseline="hanging">{tspans}</text>'
+            )
+
+        elif shape_type == 'note':
+            text = self._extract_tldraw_text(props)
+            escaped = self._escape_svg_text(text)
+            inner_svg = (
+                f'<g transform="translate({x},{y})">'
+                f'<rect width="200" height="200" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>'
+                f'<text x="12" y="28" fill="{svg_color}" font-size="18" font-family="sans-serif">{escaped}</text>'
+                f'</g>'
+            )
+
+        elif shape_type == 'geo':
+            geo = props.get('geo', 'rectangle')
+            w = float(props.get('w', 100))
+            h = float(props.get('h', 100))
+            fill_style = props.get('fill', 'none')
+            fill_color = 'none' if fill_style == 'none' else svg_color
+            fill_opacity = ' fill-opacity="0.25"' if fill_style in ('semi', 'pattern') else ''
+            if geo == 'rectangle':
+                inner_svg = (
+                    f'<rect x="{x}" y="{y}" width="{w}" height="{h}" stroke="{svg_color}" '
+                    f'stroke-width="{stroke_w}" fill="{fill_color}"{fill_opacity}/>'
+                )
+            elif geo in ('ellipse', 'oval'):
+                cx, cy = x + w / 2, y + h / 2
+                inner_svg = (
+                    f'<ellipse cx="{cx}" cy="{cy}" rx="{w / 2}" ry="{h / 2}" stroke="{svg_color}" '
+                    f'stroke-width="{stroke_w}" fill="{fill_color}"{fill_opacity}/>'
+                )
+            elif geo in ('diamond', 'rhombus'):
+                cx, cy = x + w / 2, y + h / 2
+                pts = f'{cx},{y} {x + w},{cy} {cx},{y + h} {x},{cy}'
+                inner_svg = (
+                    f'<polygon points="{pts}" stroke="{svg_color}" stroke-width="{stroke_w}" '
+                    f'fill="{fill_color}"{fill_opacity}/>'
+                )
+            elif geo == 'triangle':
+                pts = f'{x + w / 2},{y} {x + w},{y + h} {x},{y + h}'
+                inner_svg = (
+                    f'<polygon points="{pts}" stroke="{svg_color}" stroke-width="{stroke_w}" '
+                    f'fill="{fill_color}"{fill_opacity}/>'
+                )
+
+        elif shape_type == 'line':
+            points_prop = props.get('points')
+            if isinstance(points_prop, dict) and points_prop:
+                ordered = sorted(points_prop.values(), key=lambda p: p.get('index', ''))
+                path_data = [
+                    f'{"M" if i == 0 else "L"} {x + float(p.get("x", 0))} {y + float(p.get("y", 0))}'
+                    for i, p in enumerate(ordered)
+                ]
+                inner_svg = (
+                    f'<path d="{" ".join(path_data)}" stroke="{svg_color}" stroke-width="{stroke_w}" '
+                    f'fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+                )
+            else:
+                start = props.get('start', {})
+                end = props.get('end', {})
+                x1, y1 = x + float(start.get('x', 0)), y + float(start.get('y', 0))
+                x2, y2 = x + float(end.get('x', 100)), y + float(end.get('y', 0))
+                inner_svg = f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{svg_color}" stroke-width="{stroke_w}"/>'
+
+        elif shape_type == 'arrow':
+            start = props.get('start', {})
+            end = props.get('end', {})
+            x1, y1 = x + float(start.get('x', 0)), y + float(start.get('y', 0))
+            x2, y2 = x + float(end.get('x', 100)), y + float(end.get('y', 0))
+            inner_svg = (
+                f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{svg_color}" '
+                f'stroke-width="{stroke_w}" marker-end="url(#tldraw-arrowhead)"/>'
+            )
+
+        if inner_svg is None:
+            return None
+
+        attrs = []
+        if opacity < 1.0:
+            attrs.append(f'opacity="{opacity}"')
+        if rotation != 0.0:
+            deg = math.degrees(rotation)
+            attrs.append(f'transform="rotate({deg} {x} {y})"')
+        if attrs:
+            return f'<g {" ".join(attrs)}>{inner_svg}</g>'
+        return inner_svg
+
     def parse_zooms(
         self,
         loaded_zooms: Element,
         frames: Dict[float, Frame],
         only_zooms: Dict[float, Frame],
         recording_duration: float,
+        is_tldraw: bool = False,
+        slide_timings=None,
     ):
         zooms = loaded_zooms.findall("./event[@timestamp]")
         for zoom in zooms:
@@ -826,6 +1208,11 @@ class BBBDL:
             zoom_y = float(zoom_value_split[1])
             zoom_width = float(zoom_value_split[2])
             zoom_height = float(zoom_value_split[3])
+            if is_tldraw and slide_timings:
+                scale_ratio = self._scale_ratio_at(slide_timings, zoom_in)
+                zoom_x = -zoom_x / scale_ratio
+                zoom_y = -zoom_y / scale_ratio
+                zoom_value = f'{zoom_x} {zoom_y} {zoom_width} {zoom_height}'
             if zoom_in < recording_duration and zoom_width > 0 and zoom_height > 0:
                 zoom_action = Action(
                     action_type=ActionType.set_view_box,
@@ -838,18 +1225,30 @@ class BBBDL:
                 self.get_frame_by_timestamp(frames, zoom_in).actions.append(zoom_action)
                 self.get_frame_by_timestamp(only_zooms, zoom_in).actions.append(zoom_action)
 
-    def parse_cursors(self, loaded_cursors: Element, frames: Dict[float, Frame], recording_duration: float):
+    def parse_cursors(
+        self,
+        loaded_cursors: Element,
+        frames: Dict[float, Frame],
+        recording_duration: float,
+        is_tldraw: bool = False,
+        slide_timings=None,
+    ):
         cursors = loaded_cursors.findall("./event[@timestamp]")
         for cursor in cursors:
             cursor_in = float(cursor.get('timestamp'))
             cursor_value_text = cursor.find('cursor').text.split(' ')
             cursor_x = float(cursor_value_text[0])
             cursor_y = float(cursor_value_text[1])
-            cursor_value = (float(cursor_value_text[0]), float(cursor_value_text[1]))
+            if is_tldraw and slide_timings and not (cursor_x == -1 and cursor_y == -1):
+                scale_ratio = self._scale_ratio_at(slide_timings, cursor_in)
+                cursor_x = cursor_x / scale_ratio
+                cursor_y = cursor_y / scale_ratio
+            cursor_value = (cursor_x, cursor_y)
             if cursor_in < recording_duration:
                 self.get_frame_by_timestamp(frames, cursor_in).actions.append(
                     Action(
                         action_type=ActionType.move_cursor,
+                        element_id='tldraw' if is_tldraw else None,
                         x=cursor_x,
                         y=cursor_y,
                         value=cursor_value,
