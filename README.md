@@ -1,167 +1,433 @@
-# Big Blue Button (BBB) Downloader
+# BigBlueButton (BBB) Downloader (`bbb-dl`)
 
-Downloads a BBB lesson as MP4 video.
-The assembled video includes:
+**Language / زبان:** [English](#english) | [فارسی](#persian)
 
-- shared audio and webcams video
-- presented slides with
-  - whiteboard actions (text and drawings)
-  - cursor movements
-  - zooming
-- screen sharing
+---
 
-If something does not work, feel free to [contact me](https://github.com/C0D3D3V/bbb-dl/issues). 
+<a id="english"></a>
 
-### Setup
-1. Install [Python](https://www.python.org/) >=3.7
-2. Install [ffmpeg](https://github.com/C0D3D3V/Moodle-Downloader-2/wiki/Installing-ffmpeg)
-3. Run: `pip install --user bbb-dl`
-4. Run `python -m playwright install chromium`
+## English
 
-5. Run `bbb-dl --help` to see all options
+**BigBlueButton Downloader (`bbb-dl`)** downloads recorded BigBlueButton (BBB 2.x & 3.x) sessions and renders them into a standalone `.mp4` video (or `.mp3` audio).
 
-If you ever need to update `bbb-dl` run: `pip install -U bbb-dl`
+### What Is Included in the Output Video
+- Shared audio and webcam overlay (with automatic freeze/empty-webcam detection)
+- Presented slides with:
+  - Whiteboard annotations and professor's pen drawings — **supports both BBB 2.x (`shapes.svg`) and BBB 3.x (`tldraw.json`)**
+  - Cursor movements (both legacy normalized and BBB 3.x `tldraw` coordinates)
+  - Pan & zoom transitions (`panzooms.xml`)
+- Screen sharing (`deskshare`) seamlessly merged with slides
 
+### Supported BBB Versions
+
+| Feature | BBB 2.x | BBB 3.x (`tldraw`) |
+| --- | :---: | :---: |
+| Slides & Screen Sharing | ✅ | ✅ |
+| Audio & Webcam Overlay | ✅ | ✅ |
+| Zoom & Pan (`panzooms.xml`) | ✅ | ✅ (auto-scaled) |
+| Cursor Tracking (`cursor.xml`) | ✅ | ✅ (auto-scaled) |
+| Whiteboard Annotations | ✅ (`shapes.svg`) | ✅ (`tldraw.json`) |
+
+**Supported BBB 3.x `tldraw.json` shapes:** freehand pen drawings (`draw`, including single-point dots), highlighter (`highlight`), text (`text` / `richText`), sticky notes (`note`), geometric shapes (`rectangle`, `ellipse`, `diamond`, `triangle`), lines (`line`), and arrows (`arrow`), with per-slide isolation, opacity, rotation, and undo support.
+
+---
+
+### Requirements & Installation (by Operating System)
+
+You need **Python >= 3.7**, **FFmpeg**, **Git** (optional), and **Playwright Chromium**.
+
+#### 1. Install Prerequisites (Python & FFmpeg)
 
 <details>
-  <summary> For Experts: Click here for alternatively Setup using a virtual environment</summary>
+<summary><b>Linux (Ubuntu / Debian / Fedora / Arch)</b></summary>
 
-1. Install [Python](https://www.python.org/) >=3.7 and [git](https://git-scm.com/downloads)
-2. Install  `virtualenv`: `pip install virtualenv`
-3. Create a directory where you wish to install bbb-dl. Open a terminal in the desired directory
-4. Clone this repository into that folder: `git clone https://github.com/C0D3D3V/bbb-dl.git .`
-5. Run `virtualenv venv` to create the virtual environment (on Windows use `venv\Scripts\activate`)
-6. Run `source venv/bin/activate` to activate the virtual environment (on Windows use `venv\Scripts\activate`)
-7. Install `bbb-dl`: `pip install .`
-8. Install [ffmpeg](https://github.com/C0D3D3V/Moodle-Downloader-2/wiki/Installing-ffmpeg)
-9. Run `playwright install chromium`
-10. Run `bbb-dl --help` to see all options
+- **Ubuntu / Debian:**
+  ```bash
+  sudo apt update
+  sudo apt install -y python3 python3-pip python3-venv ffmpeg git
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install -y python3 python3-pip ffmpeg git
+  ```
+- **Arch Linux:**
+  ```bash
+  sudo pacman -S --needed python python-pip ffmpeg git
+  ```
 
-To deactivate the virtual environment run: `deactivate`
 </details>
 
-### Usage
+<details>
+<summary><b>Windows (10 / 11)</b></summary>
 
-**Temporary files are default stored in the application data folder** 
+1. Install **Python >= 3.7** from [python.org](https://www.python.org/downloads/) — **make sure to check "Add Python to PATH"** during installation.
+2. Install **FFmpeg**:
+   - Using `winget` in PowerShell:
+     ```powershell
+     winget install Gyan.FFmpeg
+     ```
+   - Or download a build from [gyan.dev/ffmpeg/builds](https://www.gyan.dev/ffmpeg/builds/) and add its `bin` folder to your System `PATH` (or pass `--ffmpeg-location "C:\path\to\ffmpeg\bin"` when running `bbb-dl`).
+3. Install **Git** (optional, to clone the repository) from [git-scm.com](https://git-scm.com/downloads).
 
-- The `--backup` option uses the same location
-- You can change this location with the `--working-dir` option
-- On Windows, the folder is located in `%localappdata%\bbb-dl`
-- On Linux / MacOS, the folder is located in `~/.local/share/bbb-dl/`
-- If you used the `--keep-tmp-files` option and you run the program again with other `--skip-annotations` or `--skip-cursor` options, then you may want to remove the corresponding `frames` folder inside the temporary directory. Because frames are not overwritten. 
-- If ffmpeg has an error and a file has not been finished, it should be deleted from the temporary directory.
+</details>
 
-Example call:
+<details>
+<summary><b>macOS</b></summary>
 
-`bbb-dl --skip-cursor https://your.bbb.org/playback/presentation/2.3/playback.html?meetingId=5d9100very_long_id70001800032c-160100033965`
-
-
+Using [Homebrew](https://brew.sh/):
+```bash
+brew install python ffmpeg git
 ```
-usage: bbb-dl [-h] [-ao] [-sw] [-swfd] [-sa] [-sc] [-sz] [-bk] [-kt] [-v] [--ffmpeg-location FFMPEG_LOCATION] [-scv] [-ais] [-uac]
-              [-ftv FORCE_TLS_VERSION] [--version] [--encoder ENCODER] [--audiocodec AUDIOCODEC] [--preset PRESET] [--crf CRF] [-f FILENAME]
-              [-od OUTPUT_DIR] [-wd WORKING_DIR] [-mpc MAX_PARALLEL_CHROMES] [-fw FORCE_WIDTH] [-fh FORCE_HEIGHT]
+
+</details>
+
+#### 2. Download & Install `bbb-dl`
+
+Clone this repository (or download & extract the ZIP) and install it inside a virtual environment (recommended):
+
+**Linux / macOS:**
+```bash
+git clone https://github.com/mahdi-shahini/bbb-dl
+cd bbb-dl
+python3 -m venv venv
+source venv/bin/activate
+pip install .
+python -m playwright install chromium
+```
+
+> **Linux note:** If Chromium fails to launch due to missing system libraries, run:
+> ```bash
+> python -m playwright install-deps chromium
+> ```
+
+**Windows (PowerShell / CMD):**
+```powershell
+git clone https://github.com/mahdi-shahini/bbb-dl
+cd bbb-dl
+python -m venv venv
+venv\Scripts\activate
+pip install .
+python -m playwright install chromium
+```
+
+Verify the installation:
+```bash
+bbb-dl --help
+```
+
+---
+
+### Usage & Examples
+
+- **Download a single session:**
+  ```bash
+  bbb-dl "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Keep raw/temporary files after finishing** (useful to resume on errors or inspect raw BBB data):
+  ```bash
+  bbb-dl -kt -wd ./raw_files -od ./output "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Only download raw server files without rendering (`--backup`):**
+  ```bash
+  bbb-dl --backup -wd ./raw_files "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Faster rendering** (skip red cursor dot `-sc`, limit parallel browsers `-mpc 3`):
+  ```bash
+  bbb-dl -sc -mpc 3 "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Windows Media Player compatibility** (convert audio from Vorbis/Opus to AAC):
+  ```bash
+  bbb-dl --audiocodec aac "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Audio-only mode (`.mp3`):**
+  ```bash
+  bbb-dl --audio-only "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **Batch download multiple sessions from a text file** (one URL per line):
+  ```bash
+  bbb-dl-batch links.txt -kt -wd ./raw_files -od ./output
+  ```
+  Completed URLs are logged to `successful.txt` and failed URLs to `failed.txt` inside the output directory.
+
+#### Temporary Files Location
+- Default working directory:
+  - **Linux / macOS:** `~/.local/share/bbb-dl/`
+  - **Windows:** `%localappdata%\bbb-dl`
+- Use `-wd / --working-dir` to set a custom folder.
+- If you re-run with different rendering flags (e.g., changing `--skip-annotations`, `--skip-cursor`, or `--skip-zoom`) while keeping temp files (`-kt`), delete the `frames/` subfolder inside that session's working directory because existing PNG frames are not overwritten.
+- If `ffmpeg` fails mid-way, remove any incomplete `.mp4` inside that session's temporary directory before retrying.
+
+---
+
+### All CLI Options
+
+<details>
+<summary><b>Click to view full <code>bbb-dl --help</code> options</b></summary>
+
+```text
+usage: bbb-dl [-h] [-ao] [-sw] [-swfd] [-sa] [-sc] [-sz] [-bk] [-kt] [-v]
+              [--ffmpeg-location FFMPEG_LOCATION] [-scv] [-ais] [-uac]
+              [-ftv FORCE_TLS_VERSION] [--version] [--encoder ENCODER]
+              [--audiocodec AUDIOCODEC] [--preset PRESET] [--crf CRF]
+              [-f FILENAME] [-od OUTPUT_DIR] [-wd WORKING_DIR]
+              [-mpc MAX_PARALLEL_CHROMES] [-fw FORCE_WIDTH] [-fh FORCE_HEIGHT]
               URL
-
-Big Blue Button Downloader that downloads a BBB lesson as MP4 video
-
-positional arguments:
-  URL                   URL of a BBB lesson
 
 options:
   -h, --help            show this help message and exit
   -ao, --audio-only     Extract only the audio from the presentation, do not generate video.
-  -sw, --skip-webcam    Skip adding the webcam video as an overlay to the final video. This will reduce the time to generate the final video
+  -sw, --skip-webcam    Skip adding the webcam video as an overlay to the final video.
   -swfd, --skip-webcam-freeze-detection
-                        Skip detecting if the webcam video is completely empty. It is assumed the webcam recording is not empty. This will reduce
-                        the time to generate the final video
+                        Skip detecting if the webcam video is completely empty.
   -sa, --skip-annotations
-                        Skip capturing the annotations of the professor. This will reduce the time to generate the final video
-  -sc, --skip-cursor    Skip capturing the cursor of the professor. This will reduce the time to generate the final video
-  -sz, --skip-zoom      Skip zooming into the presentation. All presentation slides are rendered in full size, which may result in sharper output
-                        video. However, consequently also to smaller font.
-  -bk, --backup         Downloads all the content from the server and then stops. After using this option, you can run bbb-dl again to create the
-                        video based on the saved files
-  -kt, --keep-tmp-files
-                        Keep the temporary files after finish. In case of an error bbb-dl will reuse the already generated files
-  -v, --verbose         Print more verbose debug information
+                        Skip capturing the annotations of the professor.
+  -sc, --skip-cursor    Skip capturing the cursor of the professor.
+  -sz, --skip-zoom      Skip zooming into the presentation (renders full slides).
+  -bk, --backup         Download all content from the server and stop.
+  -kt, --keep-tmp-files Keep temporary files after finish (reuses generated files on retry).
+  -v, --verbose         Print verbose debug information.
   --ffmpeg-location FFMPEG_LOCATION
-                        Optional path to the directory in that your installed ffmpeg executable is located (Use it if ffmpeg is not located in your
-                        system PATH)
+                        Directory containing ffmpeg/ffprobe if not in system PATH.
   -scv, --skip-cert-verify
-                        Suppress HTTPS certificate validation
+                        Suppress HTTPS certificate validation.
   -ais, --allow-insecure-ssl
-                        Allow connections to unpatched servers. Use this option if your server uses a very old SSL version.
+                        Allow connections to servers using older SSL versions.
   -uac, --use-all-ciphers
-                        Allow connections to servers that use insecure ciphers. Use this option if your server uses an insecure cipher.
+                        Allow connections to servers using insecure ciphers.
   -ftv FORCE_TLS_VERSION, --force-tls-version FORCE_TLS_VERSION
-                        Force the client to use a specify tls version. E.g: TLSv1_3
-  --version             Print program version and exit
-  --encoder ENCODER     Optional encoder to pass to ffmpeg (default libx264)
+                        Force a specific TLS version (e.g., TLSv1_3).
+  --version             Print program version and exit.
+  --encoder ENCODER     FFmpeg video encoder (default: libx264).
   --audiocodec AUDIOCODEC
-                        Optional audiocodec to pass to ffmpeg (default copy the codec from the original source)
-  --preset PRESET       Optional preset to pass to ffmpeg (default fast, a preset that can be used with all encoders)
-  --crf CRF             Optional crf to pass to ffmpeg (default 23, lower crf (e.g 22) usually means larger file size and better video quality)
+                        FFmpeg audio codec (default: copy).
+  --preset PRESET       FFmpeg preset (default: fast).
+  --crf CRF             FFmpeg CRF quality (default: 23; lower = higher quality/larger size).
   -f FILENAME, --filename FILENAME
-                        Optional output filename
+                        Optional output filename.
   -od OUTPUT_DIR, --output-dir OUTPUT_DIR
-                        Optional output directory for final video
+                        Optional output directory for final video.
   -wd WORKING_DIR, --working-dir WORKING_DIR
-                        Optional output directory for all temporary directories/files
+                        Optional directory for temporary/raw files.
   -mpc MAX_PARALLEL_CHROMES, --max-parallel-chromes MAX_PARALLEL_CHROMES
-                        Maximum number of chrome browser instances used to generate frames
+                        Maximum parallel Chromium instances for frame capture (default: 10).
   -fw FORCE_WIDTH, --force-width FORCE_WIDTH
-                        Force width on final output. (e.g. 1280) This can reduce the time to generate the final video
+                        Force output width (e.g., 1280).
   -fh FORCE_HEIGHT, --force-height FORCE_HEIGHT
-                        Force height on final output. (e.g. 720) This can reduce the time to generate the final video
+                        Force output height (e.g., 720).
 ```
- 
-### Batch processing
 
- If you want to do batch processing you can use `bbb-dl-batch`. All passed arguments will be passed to the respective `bbb-dl`. `bbb-dl-batch` itself only needs the path to a text file in which URLs to bbb sessions are specified line by line. See `bbb-dl-batch --help` for more information.
+</details>
 
- Successfully downloaded URL sessions are added to `successful.txt` in the output folder. Session URLs that could not be successfully downloaded are added to `failed.txt` in the output folder. 
+---
 
-### The video quality is too low, how can I improve the output quality?
+### Quality Tuning & Hardware Acceleration
+- **Better quality:** try `--preset medium --crf 20` or force resolution with `--force-width 1920 --force-height 1080`.
+- **Lower CPU / heat on laptops:** use `-mpc 3` or `-mpc 4` (fewer parallel Chromium instances).
+- **Hardware encoders** (requires compatible GPU drivers and FFmpeg support):
+  - **NVIDIA:** `--encoder h264_nvenc` or `--encoder hevc_nvenc`
+  - **Intel Quick Sync:** `--encoder h264_qsv`
+  - **AMD:** `--encoder h264_amf`
 
-First of all, you should check if the BBB session you downloaded really looks better in the browser than the video you created. When comparing, make sure that the presentation in the browser has the same resolution as the video. 
+### Other Downloaders
+- [bbb-video-download](https://github.com/tilmanmoser/bbb-video-download) (Node.js; compatible with `--backup` files) & [bbb-video-converter](https://github.com/cli-ish/bbb-video-converter) (Go)
+- [bbb-download](https://github.com/fossasia/bbb-download) (downloads session assets for offline playback in `bbb-player`)
 
-Among other things, `ffmpeg` offers two options with which you can influence the output quality. You can experiment with them and see if the output improves.
+---
 
-- `--preset` is the first of these options, it can take values from -1 to 13 or in words ultrafast, superfast, veryfast, faster, fast (default), medium, slow and veryslow. A slower encoder often delivers better quality, so try `--preset medium` to see if the quality improves.
-- `--crf` is the second of these options, it can take values from -1 to 63. A lower crf (e.g 22) usually means larger file size and better video quality, so try `--crf 22` to see if the quality improves.
+<a id="persian"></a>
 
-`bbb-dl` tries to estimate a suitable output resolution for the final video, this choice may or may not be good. You can force your own output resolution with the `--force-width` and `--force-height` options.
+## فارسی (Persian Guide)
 
-- A high resolution would be e.g. FullHD with 1920x1080. Be warned if the slides themselves are not that large you may get blurry slides.
-- A lower resolution for faster rendering would be e.g. HD with 1280x720. It may be that the output looks sharper or less sharp, test it yourself.
+**دانلودر بیگ‌بلوباتن (`bbb-dl`)** ابزاری برای دانلود جلسات ضبط‌شده BigBlueButton (نسخه‌های **2.x** و **3.x**) و تبدیل آن‌ها به فایل ویدئویی **MP4** (یا فایل صوتی **MP3**) است.
 
-### How can I speed up the rendering process?
+### امکانات و محتوای ویدئوی خروجی
+- صدای کلاس و تصویر وب‌کم (با تشخیص خودکار وب‌کم خالی/ثابت)
+- اسلایدهای ارائه‌شده همراه با:
+  - **نوشته‌ها، خطوط و نوت‌های قلم استاد** — پشتیبانی کامل از **BBB 2.x (`shapes.svg`)** و **BBB 3.x (`tldraw.json`)**
+  - حرکت نشانگر/اشاره‌گر استاد (نقطه قرمز) در هر دو نسخه
+  - زوم و جابه‌جایی روی اسلایدها (`panzooms.xml`)
+- اشتراک‌گذاری صفحه نمایش (`deskshare`) با ترکیب خودکار در زمان‌های صحیح بین اسلایدها
+- دانلود دسته‌ای از روی فایل متنی لینک‌ها (`bbb-dl-batch`) و قابلیت ادامه کار بدون دانلود مجدد (`-kt`)
 
-FFmpeg can use different hardware accelerators for encoding videos. You can find more information about this here: https://trac.ffmpeg.org/wiki/HWAccelIntro
+### سازگاری با نسخه‌های BigBlueButton
 
-To use such hardware for encoding you may need to install drivers as indicated on the website and then set the `--encoder` option to the appropriate encoder. 
+| قابلیت | BBB 2.x | BBB 3.x (`tldraw`) |
+| --- | :---: | :---: |
+| اسلایدها و اشتراک صفحه | ✅ | ✅ |
+| صدا و وب‌کم | ✅ | ✅ |
+| زوم و پن (`panzooms.xml`) | ✅ | ✅ (تنظیم مقیاس خودکار) |
+| نشانگر ماوس (`cursor.xml`) | ✅ | ✅ (تنظیم مقیاس خودکار) |
+| قلم و نوت‌های استاد | ✅ (`shapes.svg`) | ✅ (`tldraw.json`) |
 
-For example, if you have an **Nvidia** graphics card installed on a computer, you can use it with the [NVENC](https://trac.ffmpeg.org/wiki/HWAccelIntro#CUDANVENCNVDEC) encoder. For this, you simply set the option `--encoder h264_nvenc`. You can see on the [Nvidia website which graphics cards support this option](https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new). If your graphics card also supports H.265 (HEVC) you can set the option `--encoder hevc_nvenc` instead, which might be even faster (you have to test this yourself).
+در نسخه‌های جدید BigBlueButton (نسخه ۳ به بعد)، نوشته‌های قلم استاد داخل `tldraw.json` ذخیره می‌شوند؛ این نسخه به‌صورت خودکار موارد زیر را با مقیاس دقیق اسلاید رندر می‌کند:
+- قلم آزاد (`draw` حتی تک‌نقطه‌ای)، هایلایتر (`highlight`)، متن (`text` / `richText`)، استیکی‌نوت (`note`)، اشکال هندسی (`rectangle`, `ellipse`, `diamond`, `triangle`)، خط (`line`) و فلش (`arrow`) همراه با پشتیبانی از شفافیت، چرخش و پاک‌شدن (`undo`).
 
-- For Intel CPUs, you can try the encoder `h264_qsv` (Use the option `--encoder h264_qsv`). Sometimes this encoder is faster than your graphics card encoder.
+---
 
-- For AMD CPUs / GPUs, you can try the encoder `h264_amf` (Use the option `--encoder h264_amf`).
+### پیش‌نیازها و آموزش نصب (بر اساس سیستم‌عامل)
 
-> You have to test yourself if it is faster to use your hardware encoder or not. In some cases, hardware encoders are slower than using the CPU directly. 
+برای اجرای برنامه به **Python >= 3.7**، **FFmpeg** و مرورگر **Chromium (از طریق Playwright)** نیاز دارید.
 
+#### ۱. نصب پایتون و FFmpeg
 
-### Other downloader
+<details>
+<summary><b>لینوکس (Ubuntu / Debian / Fedora / Arch)</b></summary>
 
-[bbb-video-download](https://github.com/tilmanmoser/bbb-video-download)
-- It uses a clever approach written in Node.js that can be easily integrated into a bbb server
-- You can use the `--backup` option to feed `bbb-video-download`.
-- A multi-threaded port in go-lang can be found here: [bbb-video-converter](https://github.com/cli-ish/bbb-video-converter)
+- **اوبونتو / دبیان:**
+  ```bash
+  sudo apt update
+  sudo apt install -y python3 python3-pip python3-venv ffmpeg git
+  ```
+- **فدورا:**
+  ```bash
+  sudo dnf install -y python3 python3-pip ffmpeg git
+  ```
+- **آرچ لینوکس:**
+  ```bash
+  sudo pacman -S --needed python python-pip ffmpeg git
+  ```
 
-[bbb-download](https://github.com/fossasia/bbb-download)
-- Takes advantage of the fact that you can use the bbb-player to play the session data offline.
-- Instead of creating a video file, this downloader downloads only the necessary files from the server, so you can use the bbb-player to play the session offline. The player is provided to you via shortcut.
+</details>
 
-If someone wants to link another downloader here, which offers e.g. functions that bbb-dl does not offer, feel free to open an issue. 
+<details>
+<summary><b>ویندوز (Windows 10 / 11)</b></summary>
+
+1. **پایتون (نسخه ۳.۷ یا بالاتر)** را از [python.org](https://www.python.org/downloads/) دانلود و نصب کنید — هنگام نصب حتماً تیک **"Add Python to PATH"** را بزنید.
+2. **FFmpeg** را نصب کنید:
+   - روش سریع در PowerShell:
+     ```powershell
+     winget install Gyan.FFmpeg
+     ```
+   - یا از [gyan.dev/ffmpeg/builds](https://www.gyan.dev/ffmpeg/builds/) دانلود کرده و پوشه `bin` آن را به متغیر محیطی `PATH` اضافه کنید (یا موقع اجرا با `--ffmpeg-location "C:\path\to\ffmpeg\bin"` مسیرش را بدهید).
+3. ابزار **Git** را (در صورت نیاز به کلون کردن) از [git-scm.com](https://git-scm.com/downloads) نصب کنید.
+
+</details>
+
+<details>
+<summary><b>مک (macOS)</b></summary>
+
+با استفاده از [Homebrew](https://brew.sh/):
+```bash
+brew install python ffmpeg git
+```
+
+</details>
+
+#### ۲. دانلود و نصب پروژه
+
+پروژه را کلون کنید (یا ZIP آن را دانلود و استخراج کنید) و در محیط مجازی (Virtualenv) نصب کنید:
+
+**در لینوکس و مک:**
+```bash
+git clone https://github.com/mahdi-shahini/bbb-dl
+cd bbb-dl
+python3 -m venv venv
+source venv/bin/activate
+pip install .
+python -m playwright install chromium
+```
+
+> **نکته برای لینوکس:** اگر کروم موقع اجرا به دلیل نبودن کتابخانه‌های سیستمی خطا داد، این دستور را بزنید:
+> ```bash
+> python -m playwright install-deps chromium
+> ```
+
+**در ویندوز (PowerShell یا CMD):**
+```powershell
+git clone https://github.com/mahdi-shahini/bbb-dl
+cd bbb-dl
+python -m venv venv
+venv\Scripts\activate
+pip install .
+python -m playwright install chromium
+```
+
+برای اطمینان از نصب صحیح:
+```bash
+bbb-dl --help
+```
+
+---
+
+### آموزش استفاده و مثال‌های کاربردی
+
+- **دانلود یک جلسه تکی:**
+  ```bash
+  bbb-dl "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **دانلود با حفظ فایل‌های خام (توصیه‌شده):**
+  با گزینه `-kt` فایل‌های خام و فریم‌ها پاک نمی‌شوند و در صورت قطع شدن، از ادامه همان‌ها استفاده می‌شود:
+  ```bash
+  bbb-dl -kt -wd ./raw_files -od ./output "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **فقط دانلود فایل‌های خام بدون ساخت ویدئو (`--backup`):**
+  ```bash
+  bbb-dl --backup -wd ./raw_files "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **رندر سریع‌تر و فشار کمتر روی لپ‌تاپ:**
+  با `-sc` نقطه قرمز نشانگر ماوس حذف می‌شود (تعداد فریم‌ها خیلی کمتر می‌شود) و `-mpc 3` تعداد کروم‌های هم‌زمان را به ۳ عدد محدود می‌کند تا لپ‌تاپ داغ نشود:
+  ```bash
+  bbb-dl -sc -mpc 3 "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **سازگاری کامل صدا با پلیرهای ویندوز:**
+  اگر ویدئو در ویندوز صدا نداشت، کدک صدا را به `aac` تبدیل کنید:
+  ```bash
+  bbb-dl --audiocodec aac "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **فقط استخراج فایل صوتی (`MP3`):**
+  ```bash
+  bbb-dl --audio-only "https://your.bbb.org/playback/presentation/2.3/<meeting-id>"
+  ```
+
+- **دانلود دسته‌ای از روی فایل متنی لینک‌ها:**
+  لینک‌ها را خط به خط در فایلی مثل `links.txt` بگذارید و اجرا کنید:
+  ```bash
+  bbb-dl-batch links.txt -kt -wd ./raw_files -od ./output
+  ```
+  لینک‌های موفق در `successful.txt` و لینک‌های ناموفق در `failed.txt` (داخل پوشه خروجی) ذخیره می‌شوند.
+
+---
+
+### راهنمای گزینه‌های مهم دستور `bbb-dl`
+
+| گزینه | کاربرد |
+| --- | --- |
+| `-od`, `--output-dir` | مسیر ذخیره ویدئوی نهایی |
+| `-wd`, `--working-dir` | مسیر ذخیره فایل‌های موقت و خام (پیش‌فرض در لینوکس/مک `~/.local/share/bbb-dl/` و در ویندوز `%localappdata%\bbb-dl`) |
+| `-f`, `--filename` | تعیین نام دلخواه برای فایل خروجی |
+| `-kt`, `--keep-tmp-files` | نگه داشتن فایل‌های خام و فریم‌ها بعد از اتمام |
+| `-bk`, `--backup` | فقط دانلود فایل‌های خام جلسه از سرور و توقف |
+| `-ao`, `--audio-only` | فقط خروجی صوتی MP3 بدون ویدئو |
+| `-sa`, `--skip-annotations` | صرف‌نظر کردن از کشیدن نوشته‌ها و قلم استاد (سریع‌تر) |
+| `-sc`, `--skip-cursor` | صرف‌نظر کردن از نقطه قرمز نشانگر ماوس (خیلی سریع‌تر) |
+| `-sz`, `--skip-zoom` | نمایش تمام اسلاید در ابعاد کامل بدون زوم |
+| `-sw`, `--skip-webcam` | حذف تصویر وب‌کم از گوشه ویدئو |
+| `-mpc` | حداکثر تعداد مرورگر کروم هم‌زمان برای ساخت فریم‌ها (پیش‌فرض `10`؛ برای کاهش فشار روی CPU عدد `3` یا `4` پیشنهاد می‌شود) |
+| `--encoder` | انتخاب کدک ویدئو در FFmpeg (پیش‌فرض `libx264`؛ برای شتاب‌دهی سخت‌افزاری مثل `h264_nvenc`، `h264_qsv`، `h264_amf`) |
+| `--audiocodec` | انتخاب کدک صدا (پیش‌فرض `copy`؛ برای ویندوز `aac` پیشنهاد می‌شود) |
+| `--preset` / `--crf` | تنظیم سرعت و کیفیت خروجی FFmpeg (پیش‌فرض `fast` و `23`؛ عدد CRF کمتر = کیفیت بالاتر) |
+| `-scv` / `-ais` / `-uac` | دور زدن خطاهای گواهی SSL یا سرورهای قدیمی در هنگام دانلود |
+| `-v`, `--verbose` | نمایش جزئیات کامل و خطاهای دیباگ |
+
+---
+
+### نکات عیب‌یابی (Troubleshooting)
+- **اگر بعد از اجرای `-kt` گزینه‌های رندر (مثل `-sc` یا `-sa`) را تغییر دادید:** پوشه `frames` داخل پوشه موقت آن جلسه را پاک کنید تا فریم‌ها دوباره ساخته شوند (فریم‌های قبلی بازنویسی نمی‌شوند).
+- **اگر `ffmpeg` وسط کار متوقف شد:** فایل `.mp4` نیمه‌تمام داخل پوشه موقت آن جلسه (مثلاً `slideshow.mp4` یا `deskshare.mp4`) را حذف و دستور را دوباره اجرا کنید.
+- **لینک‌هایی که نیاز به لاگین دارند:** می‌توانید کوکی‌های مرورگر را با نام `cookies.txt` (فرمت Netscape) داخل پوشه `--working-dir` قرار دهید.
+
+---
 
 ### License
-This project is licensed under the terms of the *MIT License*. For further information, please look [here](LICENSE).
+This project is licensed under the terms of the **MIT License**. See [LICENSE](LICENSE) and [AUTHORS](AUTHORS) for details.
