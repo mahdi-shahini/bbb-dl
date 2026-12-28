@@ -29,6 +29,7 @@ from colorama import just_fix_windows_console
 from playwright.async_api import async_playwright
 from playwright.async_api._generated import Page
 
+from bbb_dl.chat_panel import DEFAULT_PANEL_WIDTH, attach_chat_panel, load_events
 from bbb_dl.ffmpeg import FFMPEG
 from bbb_dl.utils import KNOWN_VIDEO_AUDIO_EXTENSIONS, BBBDLCookieJar, Log
 from bbb_dl.utils import PathTools as PT
@@ -140,6 +141,13 @@ class BBBDL:
         force_height: int,
         preset: str,
         crf: str,
+        chat_panel: bool = False,
+        chat_panel_lang: str = 'auto',
+        chat_panel_width: int = DEFAULT_PANEL_WIDTH,
+        chat_panel_font: str = None,
+        chat_panel_font_file: str = None,
+        chat_panel_encoder: str = 'auto',
+        jalali: bool = False,
     ):
         # Rendering options
         self.skip_webcam_opt = skip_webcam
@@ -147,6 +155,13 @@ class BBBDL:
         self.skip_annotations_opt = skip_annotations
         self.skip_cursor_opt = skip_cursor
         self.skip_zoom_opt = skip_zoom
+        self.chat_panel_opt = chat_panel
+        self.chat_panel_lang = chat_panel_lang
+        self.chat_panel_width = int(chat_panel_width)
+        self.chat_panel_font = chat_panel_font
+        self.chat_panel_font_file = Path(chat_panel_font_file) if chat_panel_font_file else None
+        self.chat_panel_encoder = chat_panel_encoder
+        self.jalali_opt = jalali
         # BBB-dl Options
         self.keep_tmp_files = keep_tmp_files
         self.backup = backup
@@ -754,11 +769,43 @@ class BBBDL:
             heights.append(image_height)
         return widths, heights
 
+    @staticmethod
+    def _gregorian_to_jalali(gy: int, gm: int, gd: int) -> str:
+        g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+        gy2 = gy if gm > 2 else gy - 1
+        days = (
+            355666
+            + (365 * gy)
+            + ((gy2 + 3) // 4)
+            - ((gy2 + 99) // 100)
+            + ((gy2 + 399) // 400)
+            + gd
+            + g_d_m[gm - 1]
+        )
+        jy = -1595 + (33 * (days // 12053))
+        days %= 12053
+        jy += 4 * (days // 1461)
+        days %= 1461
+        if days > 365:
+            jy += (days - 1) // 365
+            days = (days - 1) % 365
+        if days < 186:
+            jm = 1 + (days // 31)
+            jd = 1 + (days % 31)
+        else:
+            jm = 7 + ((days - 186) // 30)
+            jd = 1 + ((days - 186) % 30)
+        return f'{jy:04d}-{jm:02d}-{jd:02d}'
+
     def parse_metadata(self) -> Metadata:
         loaded_metadata = self.load_xml('metadata.xml')
 
         date = xpath_text(loaded_metadata, 'start_time')  # date on that the recording took place
-        date_formatted = datetime.fromtimestamp(int(date) / 1000).strftime('%Y-%m-%dT%H-%M-%S')
+        dt = datetime.fromtimestamp(int(date) / 1000)
+        if self.jalali_opt:
+            date_formatted = f'{self._gregorian_to_jalali(dt.year, dt.month, dt.day)}T{dt:%H-%M-%S}'
+        else:
+            date_formatted = dt.strftime('%Y-%m-%dT%H-%M-%S')
         duration = float(xpath_text(loaded_metadata, './playback/duration')) / 1000.0  # in seconds
         title = xpath_text(loaded_metadata, './meta/meetingName')
 
@@ -1541,8 +1588,34 @@ class BBBDL:
             Log.warning("Final Slideshow already exists. Abort!")
             exit(0)
 
+        has_chat_panel = False
+        if self.chat_panel_opt:
+            events = load_events(Path(self.tmp_dir), metadata.duration)
+            if events:
+                has_chat_panel = True
+            else:
+                Log.yellow('No chat messages or polls found; rendering standard video without chat panel.')
+
         with Timer() as t:
-            if self.skip_webcam_opt or webcam_is_empty:
+            if has_chat_panel and (self.skip_webcam_opt or webcam_is_empty):
+                Log.info('Adding audio and chat/poll side panel in single pass...')
+                attach_chat_panel(
+                    Path(slideshow_path),
+                    Path(self.tmp_dir),
+                    Path(result_path),
+                    panel_width=self.chat_panel_width,
+                    lang=self.chat_panel_lang,
+                    font_family=self.chat_panel_font,
+                    font_file=self.chat_panel_font_file,
+                    encoder=self.chat_panel_encoder,
+                    ffmpeg_path=self.ffmpeg.ffmpeg_path,
+                    ffprobe_path=self.ffmpeg.ffprobe_path,
+                    audio_input=Path(webcams_path),
+                    audio_codec=self.ffmpeg.audiocodec,
+                    crf=self.ffmpeg.crf,
+                    preset=self.ffmpeg.preset,
+                )
+            elif self.skip_webcam_opt or webcam_is_empty:
                 asyncio.run(
                     self.ffmpeg.add_audio_to_slideshow(
                         slideshow_path,
@@ -1560,6 +1633,23 @@ class BBBDL:
                         result_path,
                     )
                 )
+                if has_chat_panel:
+                    Log.info('Attaching chat/poll side panel...')
+                    attach_chat_panel(
+                        Path(result_path),
+                        Path(self.tmp_dir),
+                        Path(result_path),
+                        panel_width=self.chat_panel_width,
+                        lang=self.chat_panel_lang,
+                        font_family=self.chat_panel_font,
+                        font_file=self.chat_panel_font_file,
+                        encoder=self.chat_panel_encoder,
+                        ffmpeg_path=self.ffmpeg.ffmpeg_path,
+                        ffprobe_path=self.ffmpeg.ffprobe_path,
+                        audio_codec='copy',
+                        crf=self.ffmpeg.crf,
+                        preset=self.ffmpeg.preset,
+                    )
 
         Log.info(f'Mux final slideshow finished and took: {formatSeconds(t.duration)}')
         return result_path
@@ -1879,6 +1969,50 @@ def get_parser():
         help='Force height on final output. (e.g. 720) This can reduce the time to generate the final video',
     )
 
+    parser.add_argument(
+        '-cp',
+        '--chat-panel',
+        action='store_true',
+        help='Attach a timed side panel showing class chats and polls/quizzes to the final video',
+    )
+    parser.add_argument(
+        '--chat-panel-lang',
+        type=str,
+        choices=['auto', 'fa', 'en'],
+        default='auto',
+        help='Chat panel UI language/direction (default: auto)',
+    )
+    parser.add_argument(
+        '--chat-panel-width',
+        type=int,
+        default=DEFAULT_PANEL_WIDTH,
+        help=f'Width of the chat side panel in pixels (default: {DEFAULT_PANEL_WIDTH})',
+    )
+    parser.add_argument(
+        '--chat-panel-font',
+        type=str,
+        default=None,
+        help='Preferred system font family name for the chat panel (e.g., Vazirmatn)',
+    )
+    parser.add_argument(
+        '--chat-panel-font-file',
+        type=str,
+        default=None,
+        help='Path to a .ttf/.otf/.woff2 font file for the chat panel',
+    )
+    parser.add_argument(
+        '--chat-panel-encoder',
+        type=str,
+        choices=['auto', 'vaapi', 'libx264'],
+        default='auto',
+        help='Video encoder used when rendering the chat panel (default: auto)',
+    )
+    parser.add_argument(
+        '--jalali',
+        action='store_true',
+        help='Use Jalali (Shamsi) date in the output filename instead of Gregorian',
+    )
+
     return parser
 
 
@@ -1913,6 +2047,13 @@ def main(args=None):
             args.force_height,
             args.preset,
             args.crf,
+            chat_panel=args.chat_panel,
+            chat_panel_lang=args.chat_panel_lang,
+            chat_panel_width=args.chat_panel_width,
+            chat_panel_font=args.chat_panel_font,
+            chat_panel_font_file=args.chat_panel_font_file,
+            chat_panel_encoder=args.chat_panel_encoder,
+            jalali=args.jalali,
         )
         if args.audio_only:
             bbb_dl.run_audio_only()
